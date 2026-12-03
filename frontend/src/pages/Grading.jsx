@@ -312,7 +312,7 @@ export default function Grading() {
     setStep('edges');
   };
 
-  const onTurnedPhoto = (photo, camera = {}) => busy('Finding the card in the sideways photo…', async () => {
+  const onTurnedPhoto = (photo, camera = {}) => busy(`Finding the card in photo ${(work.extras?.length || 0) + 2}…`, async () => {
     const bitmap = await loadPhoto(photo);
     const n = (work.extras?.length || 0) + 2;
     // why a turned photo wasn't used, kept with the copy (for tuning these checks)
@@ -357,6 +357,7 @@ export default function Grading() {
       // more photos still to take in a row: straight on to the next turn
       if (1 + extras.length < Math.min(settings.edges.photosAsked ?? 2, MAX_PHOTOS)) {
         setWork(w => ({ ...w, extras }));
+        setStep('turned');
         return;
       }
       showEdges(combineScans([work.scanA, ...extras.map(x => x.scan)], settings), extras);

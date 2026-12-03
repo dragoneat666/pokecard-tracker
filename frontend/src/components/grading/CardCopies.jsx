@@ -3,19 +3,20 @@
 // CardView: the card picked on the Grading tab with its saved copies (each
 // with its estimate and keep / sell / undecided), and buttons to check
 // another copy or compare. "Details" on a copy shows its saved front and back
-// pictures with the whitening found marked on them (the marks can be turned
-// off) and why the estimate is what it is.
+// pictures, with what was found marked on them or the centering lines (or
+// neither), and why the estimate is what it is.
 // CompareView: two copies side by side, what differs, which to keep (advice),
 // and Keep A / Keep B. Keeping one marks the other "to sell"; nothing ever
 // unticks an ownership box.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { gradingImage } from '../../api.js';
 import { estimateOf, gradeText, compareCopies, whiteningText } from '../../grading/estimate.js';
 import { EdgesCard } from './EdgesReview.jsx';
 import { surfaceText } from '../../grading/surface.js';
-import { ratioWords } from '../../grading/centering.js';
+import { ratioWords, slopesInUse } from '../../grading/centering.js';
+import { drawCanvas, useCanvasWidth } from './canvasTools.js';
 import { reverseName } from './CardPicker.jsx';
 
 const STATUS = {
@@ -109,7 +110,7 @@ function CopyRow({ copy, n, settings, onDelete, onStatus, onLabel }) {
           {!copy.result?.sides?.back && <div style={{ fontSize: '0.85rem', color: 'var(--warning)' }}>Front only</div>}
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Saved {new Date(copy.created_at).toLocaleDateString()}</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-            <button className="btn btn-ghost btn-sm" onClick={() => setOpen(o => !o)}>{open ? 'Hide details' : 'Details'}</button>
+            <button className="btn btn-primary" onClick={() => setOpen(o => !o)}>{open ? 'Hide details' : 'Details'}</button>
             <button className="btn btn-ghost btn-sm" onClick={onLabel}>Rename</button>
             {copy.status === 'sell' && <button className="btn btn-ghost btn-sm" onClick={() => onStatus('checked')}>Not selling it</button>}
             {copy.status === 'keep' && <button className="btn btn-ghost btn-sm" onClick={() => onStatus('checked')}>Undo keep</button>}
@@ -122,10 +123,14 @@ function CopyRow({ copy, n, settings, onDelete, onStatus, onLabel }) {
   );
 }
 
+// What the saved pictures show: what was found, the centering lines, or
+// just the photo.
+const VIEWS = [['found', 'What was found'], ['centering', 'Centering lines'], ['photo', 'Photo only']];
+
 // A saved copy in full: why the estimate is what it is, then each side's
-// picture with the whitening marked, and its numbers.
+// picture with what was found (or the centering lines), and its numbers.
 function CopyDetails({ copy, est, settings }) {
-  const [marks, setMarks] = useState(true);
+  const [view, setView] = useState('found');
   const sides = copy.result?.sides || {};
   const anyMarks = ['front', 'back'].some(f => {
     const d = copy.result?.details?.[f];
@@ -150,22 +155,27 @@ function CopyDetails({ copy, est, settings }) {
           </tbody>
         </table>
       )}
-      {anyMarks && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.9rem' }}>
-          <input type="checkbox" checked={marks} onChange={e => setMarks(e.target.checked)} />
-          Show what was found (whitening in red, nicks in blue, your marks in yellow)
-        </label>
-      )}
+      <div style={{ display: 'grid', gap: 4 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {VIEWS.map(([v, text]) => (
+            <button key={v} className={`btn btn-sm ${view === v ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setView(v)}>{text}</button>
+          ))}
+        </div>
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+          {view === 'found' ? (anyMarks ? 'Whitening in red, nicks in blue, your marks in yellow.' : 'Nothing was found on this copy.')
+            : view === 'centering' ? 'The inner border lines the centering was measured from.' : ''}
+        </span>
+      </div>
       <div style={{ display: 'grid', gap: 'var(--space-3)', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
         {['front', 'back'].map(face => sides[face] && (
-          <SavedSide key={face} copy={copy} face={face} marks={marks} settings={settings} />
+          <SavedSide key={face} copy={copy} face={face} view={view} settings={settings} />
         ))}
       </div>
     </div>
   );
 }
 
-function SavedSide({ copy, face, marks, settings }) {
+function SavedSide({ copy, face, view, settings }) {
   const side = copy.result.sides[face];
   const detail = copy.result?.details?.[face] || {};
   const src = gradingImage(copy.images?.[face]);
@@ -202,8 +212,10 @@ function SavedSide({ copy, face, marks, settings }) {
   return (
     <div style={{ display: 'grid', gap: 6 }}>
       <b>{face === 'front' ? 'Front' : 'Back'}</b>
-      {edges
-        ? <EdgesCard edges={edges} maxWidth={300} marks={marks && !!detail.edges} userMarks={marks ? detail.marks || [] : []} />
+      {edges && view === 'centering' && detail.lines
+        ? <CenteringPicture img={img} margin={edges.margin} detail={detail} settings={copy.result?.settings || settings} />
+        : edges
+        ? <EdgesCard edges={edges} maxWidth={300} marks={view === 'found' && !!detail.edges} userMarks={view === 'found' ? detail.marks || [] : []} />
         : <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{failed ? "The picture didn't load." : src ? 'Loading the picture…' : 'No picture saved.'}</div>}
       {c && (
         <table style={{ fontSize: '0.85rem' }}>
@@ -224,6 +236,37 @@ function SavedSide({ copy, face, marks, settings }) {
       {side.surface && <div style={{ fontSize: '0.85rem' }}>Surface: {surfaceText(side.surface, settings) || 'nothing ticked'}.</div>}
     </div>
   );
+}
+
+// The saved picture cut to the card, with the inner border lines the
+// centering was measured from (as on the result page). The lines were found
+// on the straightened card without the margin (settings.image size), so
+// they're moved by the margin and scaled to the saved picture.
+function CenteringPicture({ img, margin, detail, settings }) {
+  const [wrapRef, cssW] = useCanvasWidth();
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!cssW) return;
+    const W = img.naturalWidth - 2 * margin, H = img.naturalHeight - 2 * margin;
+    const k = W / (settings.image?.width || W);
+    const w = Math.min(cssW, 300), s = w / W, h = Math.round(H * s);
+    const lines = detail.lines;
+    const sl = slopesInUse(detail, settings.image?.pxPerMm || 20);
+    drawCanvas(ref.current, w, h, (ctx) => {
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, margin, margin, W, H, 0, 0, w, h);
+      ctx.strokeStyle = 'rgba(255, 0, 255, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      // slanted where the frame tilts (right / bottom move the other way,
+      // being measured from the far edge)
+      const fw = W / k, fh = H / k, t = s * k;
+      for (const [x, m] of [[lines.innerLeft, sl.left || 0], [lines.innerRight, -(sl.right || 0)]]) { ctx.moveTo((x - m * fh / 2) * t, 0); ctx.lineTo((x + m * fh / 2) * t, h); }
+      for (const [y, m] of [[lines.innerTop, sl.top || 0], [lines.innerBottom, -(sl.bottom || 0)]]) { ctx.moveTo(0, (y - m * fw / 2) * t); ctx.lineTo(w, (y + m * fw / 2) * t); }
+      ctx.stroke();
+    });
+  }, [img, margin, detail, settings, cssW]);
+  return <div ref={wrapRef}><canvas ref={ref} style={{ display: 'block', margin: '0 auto', borderRadius: 6 }} /></div>;
 }
 
 function Thumbs({ copy, size = 72 }) {
