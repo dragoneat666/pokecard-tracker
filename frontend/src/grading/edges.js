@@ -37,7 +37,10 @@
 // they set on the grade is a rough guide (the table in config.js), not a
 // grader's rule: graders judge wear by eye.
 
-export const EDGES_VERSION = 4;
+export const EDGES_VERSION = 5;
+
+// a card's size in mm
+const CARD_W_MM = 63, CARD_H_MM = 88;
 
 export const TRACKS = ['top', 'tr', 'right', 'br', 'bottom', 'bl', 'left', 'tl'];
 export const CORNER_TRACKS = ['tr', 'br', 'bl', 'tl'];
@@ -253,19 +256,20 @@ export function scanEdges(image, margin, settings, { back = false } = {}) {
   return { W, H, ppm, R, back, tracks, lit, unread: total ? round(unread / total, 3) : 1, guessed: total ? round(guessed / total, 3) : 0 };
 }
 
-// The second photo (card turned a quarter turn, then straightened, so it may
-// have come out upside down compared with the first): 1 if it lines up with
-// the first as it is, -1 if it needs half a turn. Compares small grey copies
-// of the card's middle.
+// A turned photo (straightened upright, so it may have come out upside down
+// compared with the first): 1 if it lines up with the first as it is, -1 if
+// it needs half a turn. Compares the printed lines over the whole card (see
+// lineMap), which stay put whatever the light does. Grey brightness (what
+// this compared before) follows the light on holo foil: on a silver card
+// like Dialga EX it picked the wrong way up in all 3 turned photos, and on 1
+// of 33 sent-for-testing photo pairs (a texture energy); the lines got all
+// 36 right (the right way up scoring 0.17-0.8 higher).
+const WHOLE_CARD_MM = CARD_H_MM / 2;
 export function sameWayUp(imageA, imageB, margin) {
-  const a = thumb(imageA, margin), b = thumb(imageB, margin);
-  let same = 0, turned = 0;
-  const n = a.length;
-  for (let i = 0; i < n; i++) {
-    same += Math.abs(a[i] - b[i]);
-    turned += Math.abs(a[i] - b[n - 1 - i]);
-  }
-  return same <= turned ? 1 : -1;
+  const a = lineMap(imageA, margin), b = lineMap(imageB, margin);
+  const up = lineScore(a, b, WHOLE_CARD_MM, 1, 1);
+  const down = lineScore(a, { ...b, mag: b.mag.slice().reverse() }, WHOLE_CARD_MM, 1, 1);
+  return up >= down ? 1 : -1;
 }
 
 // How well a turned photo (already the same way up) matches the first: the
@@ -294,9 +298,13 @@ export function matchScore(imageA, imageB, margin) {
 // On the sent-for-testing photos: lined-up backs 0.6-0.9, fronts mostly
 // 0.3-0.9 (blurry full-art fronts lower), outlines 3 mm in or 1.5 mm off
 // at most 0.27. Each picture's lines are compared at up to 0.2 mm apart.
-const CARD_W_MM = 63, CARD_H_MM = 88;
 export function borderMatch(imageA, imageB, margin, { outerMm = 6, cellMm = 1, search = 1 } = {}) {
-  const a = lineMap(imageA, margin), b = lineMap(imageB, margin);
+  return round(lineScore(lineMap(imageA, margin), lineMap(imageB, margin), outerMm, cellMm, search), 3);
+}
+
+// two line maps compared within outerMm of the card's edges, the second
+// moved up to `search` cells either way
+function lineScore(a, b, outerMm, cellMm, search) {
   const va = borderCells(a, outerMm, cellMm, 0, 0);
   let best = -1;
   for (let dy = -search; dy <= search; dy++) {
@@ -304,7 +312,7 @@ export function borderMatch(imageA, imageB, margin, { outerMm = 6, cellMm = 1, s
       best = Math.max(best, pearsonOf(va, borderCells(b, outerMm, cellMm, dx, dy)));
     }
   }
-  return round(best, 3);
+  return best;
 }
 
 // A picture at a quarter of its size: how strongly the print changes at each

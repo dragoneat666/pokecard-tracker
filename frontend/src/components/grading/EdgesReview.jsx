@@ -26,7 +26,7 @@ export function orderedSpots(spots) {
   return [...spots].sort((a, b) => TRACKS.indexOf(a.track) - TRACKS.indexOf(b.track) || a.from - b.from);
 }
 
-export default function EdgesReview({ edges, onToggle, onToggleNick, onCountAllMaybe }) {
+export default function EdgesReview({ edges, onToggle, onToggleNick, onCountAllMaybe, onCountNone }) {
   const { scan, spots, ignored, doubtTracks, combined, margin, image, imageB } = edges;
   const nicks = orderedSpots(edges.nicks || []);
   const nickYes = new Set(edges.nickYes || []);
@@ -39,6 +39,8 @@ export default function EdgesReview({ edges, onToggle, onToggleNick, onCountAllM
   // canvas; a worn back with 4 photos can have 100 spots)
   const [shown, setShown] = useState(SPOTS_AT_A_TIME);
   const maybeLeft = list.filter(sp => sp.maybe && skip.has(sp.id)).length;
+  const counted = list.filter(sp => !skip.has(sp.id)).length;
+  const countAll = onCountAllMaybe && maybeLeft >= 2, countNone = onCountNone && counted >= 2;
   return (
     <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
       <EdgesCard edges={edges} maxWidth={360} suggestions />
@@ -52,13 +54,19 @@ export default function EdgesReview({ edges, onToggle, onToggleNick, onCountAllM
         ? <p style={{ margin: 0 }}>No whitening found{doubtTracks.length ? ' on the edges that could be checked' : ''}.</p>
         : (
           <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
-            {onCountAllMaybe && maybeLeft >= 2 && (
+            {(countAll || countNone) && (
               <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-                <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                  {maybeLeft} spots seen in only some of the photos aren't counted.
+                {countAll && (
+                  <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                    {maybeLeft} spots seen in only some of the photos aren't counted.
+                  </span>
+                )}
+                {countAll && <button className="btn btn-sm" onClick={onCountAllMaybe}>Count all {maybeLeft}</button>}
+                {/* a foil or printed border can read as whitening all along an edge */}
+                {countNone && <button className="btn btn-sm" onClick={onCountNone}>Count none</button>}
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                  {countAll && countNone ? 'then change single spots below' : countAll ? 'then tap "Not whitening" on any that aren\'t' : 'then count back any that are real'}
                 </span>
-                <button className="btn btn-sm" onClick={onCountAllMaybe}>Count all {maybeLeft}</button>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>then tap "Not whitening" on any that aren't</span>
               </div>
             )}
             {list.slice(0, shown).map((sp, n) => (

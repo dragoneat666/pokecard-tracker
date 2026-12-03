@@ -387,6 +387,10 @@ export default function Grading() {
     return { ...w, edges: { ...w.edges, ignored: w.edges.ignored.filter(id => !maybe.has(id)) } };
   });
 
+  // every spot not counted (the user's "Count none": a foil or printed
+  // border can read as whitening all along an edge)
+  const countNone = () => setWork(w => ({ ...w, edges: { ...w.edges, ignored: w.edges.spots.map(sp => sp.id) } }));
+
   const toggleNick = (id) => setWork(w => {
     const yes = w.edges.nickYes || [];
     return { ...w, edges: { ...w.edges, nickYes: yes.includes(id) ? yes.filter(x => x !== id) : [...yes, id] } };
@@ -597,7 +601,7 @@ export default function Grading() {
               ⚠️ Glare on part of the card: whitening under it can't be seen. If it's near an edge, move the light and retake.
             </p>
           )}
-          <EdgesReview edges={work.edges} onToggle={toggleSpot} onToggleNick={toggleNick} onCountAllMaybe={countAllMaybe} />
+          <EdgesReview edges={work.edges} onToggle={toggleSpot} onToggleNick={toggleNick} onCountAllMaybe={countAllMaybe} onCountNone={countNone} />
           <MorePhotos edges={work.edges} onMore={() => setStep('turned')} />
           <div style={rowStyle}>
             <button className={`btn ${wantsMorePhotos(work.edges) ? 'btn-ghost' : 'btn-primary'}`} onClick={toSurface}>Next: surface</button>
