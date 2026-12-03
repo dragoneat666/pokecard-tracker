@@ -18,10 +18,15 @@
 //
 // The card's name opens its card page (pages/CardPage.jsx), which reuses the
 // checkbox, graded slot and type pill below.
+//
+// compact (phones): only what fits across a phone without scrolling sideways:
+// the number above the name, a short rarity, the boxes and the two prices.
+// Type shows as the row colour; storage, condition and grading are changed
+// on the card page instead (a graded copy shows as "PSA 10" by the number).
 
 import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { isCollectorRarity, rarityMeta, formatPrice } from '../rarity.js';
+import { isCollectorRarity, rarityMeta, shortRarity, formatPrice } from '../rarity.js';
 import HoverPreview from './HoverPreview.jsx';
 
 const GRADE_OPTIONS = [
@@ -33,7 +38,7 @@ const GRADING_COMPANIES = ['PSA', 'BGS', 'CGC', 'ACE', 'TAG'];
 // memo() is a React optimization — this component only re-renders if its
 // props actually changed. For a table with 200+ rows, this matters.
 const CardRow = memo(function CardRow({
-  card, zebra, variantType, showVariantCol, showNotesCol, colSpan,
+  card, zebra, variantType, showVariantCol, showNotesCol, colSpan, compact,
   onOwnedChange, onReverseOwnedChange, onStorageChange, onConditionChange,
   onGradedChange, onReverseGradedChange,
   onCheckGradedPrices, checkingGradedId,
@@ -90,6 +95,85 @@ const CardRow = memo(function CardRow({
       onGradedChange(card.id, { grading_company: null, grade: null, graded_price: null });
       onReverseGradedChange(card.id, { grading_company: null, grade: null, graded_price: null });
     }
+  }
+
+  if (compact) {
+    const regularPrice = card.is_graded ? card.graded_price : card.market_price;
+    const reversePrice = card.reverse_is_graded ? card.reverse_graded_price : card.reverse_holo_price;
+    const hasVariant = variantType === 'first_edition' ? card.has_first_edition : card.has_reverse_holo;
+    const graded = [
+      card.is_graded && `${card.grading_company} ${card.grade}`,
+      card.reverse_is_graded && `${variantType === 'first_edition' ? '1st' : 'Rev'} ${card.reverse_grading_company} ${card.reverse_grade}`,
+    ].filter(Boolean);
+    return (
+      <tr style={{ background: rowBg, borderBottom: '1px solid var(--border)' }}>
+        {/* Number above the name */}
+        <td style={{ ...tdCompact, paddingLeft: 8 }}>
+          <div style={{ fontFamily: 'var(--font-display)', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', lineHeight: 1.3 }}>
+            {card.card_number}
+            {graded.map(g => <span key={g} style={{ color: 'var(--warning)' }}> · {g}</span>)}
+          </div>
+          <Link to={`/cards/${card.id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none', fontWeight: 600, lineHeight: 1.25, display: 'block' }}>
+            {card.name}
+          </Link>
+          {showNotesCol && card.notes && (
+            card.notes_url
+              ? <a href={card.notes_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.72rem', color: 'var(--accent)', textDecoration: 'underline' }}>{card.notes}</a>
+              : <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{card.notes}</div>
+          )}
+        </td>
+
+        {/* Short rarity */}
+        <td style={tdCompact}>
+          <span className="rarity-badge" title={card.rarity || ''} style={{
+            background: rarityColor + '22', color: rarityColor, border: `1px solid ${rarityColor}44`,
+            padding: '1px 4px', fontSize: '0.68rem',
+          }}>
+            {shortRarity(card.rarity)}
+          </span>
+        </td>
+
+        {/* Own checkboxes */}
+        <td style={tdCompact}>
+          <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Checkbox checked={card.owned >= 1} onClick={handleBox1Click} title="Own 1 copy" size={22} />
+            {collector && (
+              <Checkbox checked={card.owned >= 2} onClick={handleBox2Click} title="Own 2nd copy" dim={card.owned < 1} size={22} />
+            )}
+            {(card.owned >= 2 || card.regular_estimate != null) && (
+              <GradingLink card={card} toSell={card.owned >= 2 && card.regular_to_sell} estimate={card.regular_estimate} />
+            )}
+          </div>
+        </td>
+
+        {/* Reverse holo / First edition checkbox */}
+        {showVariantCol && (
+          <td style={tdCompact}>
+            {hasVariant ? (
+              <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Checkbox checked={card.reverse_owned >= 1} onClick={handleReverseClick} size={22}
+                  title={variantType === 'first_edition' ? 'Own first edition' : 'Own reverse holo'} color="var(--rarity-holo)" />
+                {card.reverse_owned >= 2 && card.reverse_to_sell
+                  ? <GradingLink card={card} slot="reverse" toSell />
+                  : card.reverse_estimate != null && <GradingLink card={card} slot="reverse" estimate={card.reverse_estimate} />}
+              </div>
+            ) : (
+              <span style={{ color: 'var(--text-muted)' }}>—</span>
+            )}
+          </td>
+        )}
+
+        {/* Prices (the graded price for a graded slot) */}
+        <td style={{ ...tdCompact, paddingRight: showVariantCol ? 4 : 8, textAlign: 'right', fontFamily: 'var(--font-display)', whiteSpace: 'nowrap' }}>
+          <span style={{ color: regularPrice ? 'var(--text-primary)' : 'var(--text-muted)' }}>{formatPrice(regularPrice)}</span>
+        </td>
+        {showVariantCol && (
+          <td style={{ ...tdCompact, paddingRight: 8, textAlign: 'right', fontFamily: 'var(--font-display)', whiteSpace: 'nowrap' }}>
+            <span style={{ color: reversePrice ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>{formatPrice(reversePrice)}</span>
+          </td>
+        )}
+      </tr>
+    );
   }
 
   return (
@@ -450,7 +534,7 @@ function GradingLink({ card, slot = 'regular', toSell = false, estimate = null }
   );
 }
 
-export function Checkbox({ checked, onClick, title, dim = false, color = 'var(--success)' }) {
+export function Checkbox({ checked, onClick, title, dim = false, color = 'var(--success)', size = 18 }) {
   return (
     <div
       role="checkbox"
@@ -458,8 +542,8 @@ export function Checkbox({ checked, onClick, title, dim = false, color = 'var(--
       title={title}
       onClick={onClick}
       style={{
-        width: 18,
-        height: 18,
+        width: size,
+        height: size,
         borderRadius: 4,
         border: `2px solid ${checked ? color : 'rgba(255,255,255,0.5)'}`,
         background: checked ? color : 'transparent',
@@ -537,5 +621,12 @@ export function TypePip({ type, color: colorProp }) {
 const tdStyle = {
   padding: '8px 12px',
   fontSize: '0.85rem',
+  verticalAlign: 'middle',
+};
+
+// Phone rows: less room around each cell so the table fits the screen.
+const tdCompact = {
+  padding: '6px 4px',
+  fontSize: '0.82rem',
   verticalAlign: 'middle',
 };

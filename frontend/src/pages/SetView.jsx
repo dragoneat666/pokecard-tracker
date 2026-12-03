@@ -8,8 +8,13 @@
 //   - Storage selector
 //   - Prices (market, total)
 //   - Refresh prices button
+//
+// On a phone (usePhone) the page is rearranged to fit without scrolling
+// sideways: the set name between the two arrows, Set Tools by the breadcrumb,
+// the totals 4 to a row, the quick filters behind a Filters button, and the
+// shorter card table (see CardRow's compact rows).
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useToast } from '../hooks/useToast.js';
@@ -21,6 +26,7 @@ import { sortCards } from '../utils/sortCards.js';
 import { matchesQuickFilter, matchesSearch } from '../utils/cardFilters.js';
 import SetToolsModal from '../components/SetToolsModal.jsx';
 import SealedSection from '../components/SealedSection.jsx';
+import { usePhone } from '../hooks/usePhone.js';
 
 export default function SetView() {
   const { id }  = useParams();   // The set ID from the URL /sets/:id
@@ -47,8 +53,19 @@ export default function SetView() {
   const [gradedResultsKey, setGradedResultsKey] = useState(null);   // same composite format
   const [gradedOptions, setGradedOptions] = useState(null);
   const [gradedError, setGradedError] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersRef = useRef(null);
+  const phone = usePhone();
 
   const { toast, showToast } = useToast();
+
+  // The phone's Filters menu closes when you tap anywhere else.
+  useEffect(() => {
+    if (!filtersOpen) return undefined;
+    const away = (e) => { if (!filtersRef.current?.contains(e.target)) setFiltersOpen(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [filtersOpen]);
 
   // Load the set and all its cards
   const loadSet = useCallback(async () => {
@@ -354,9 +371,22 @@ export default function SetView() {
   const { prev, next } = getAdjacentSets(allSets, id);
 
   const showVariantCol = setData?.variant_type !== 'none';
-  const mainColSpan = (showVariantCol ? 13 : 11);
-  const altColSpan = mainColSpan + 1; // Notes column
-  
+  const mainColumns = tableColumns({ compact: phone, variantType, showVariantCol });
+  const altColumns = tableColumns({ compact: phone, variantType, showVariantCol, notes: true });
+
+  const quickFilters = [
+    { key: 'all',
+      label: 'Clear' },
+    { key: 'missing_regular',
+      label: `Missing Regular (${cards.filter(c => matchesQuickFilter(c, 'missing_regular', variantType, rarityRules)).length})` },
+    { key: 'missing_fullart',
+      label: `Missing Full Art (${cards.filter(c => matchesQuickFilter(c, 'missing_fullart', variantType, rarityRules)).length})` },
+    { key: 'missing_reverse',
+      label: `Missing ${variantType === 'first_edition' ? 'First Edition' : 'Reverse'} (${cards.filter(c => matchesQuickFilter(c, 'missing_reverse', variantType)).length})` },
+    { key: 'missing_all',
+      label: `Missing All (${cards.filter(c => matchesQuickFilter(c, 'missing_all', variantType)).length})` },
+  ];
+
   // ── Render ────────────────────────────────────────────────────────────────
   if (loading) return (
     <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-7)' }}>
@@ -373,90 +403,154 @@ export default function SetView() {
   return (
     <div style={{ maxWidth: 1700, margin: '0 auto' }}>
 
-      {/* ── Breadcrumb ── */}
-      <div style={{ marginBottom: 'var(--space-4)', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-        <span style={{ cursor: 'pointer', color: 'var(--accent)' }} onClick={() => navigate('/')}>
-          Collection
-        </span>
-        {' / '}
-        <span>{setData?.name}</span>
-      </div>
-
-      {/* ── Header ── */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 'var(--space-4)', flexWrap: 'wrap', gap: 'var(--space-5)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr 140px', alignItems: 'center', gap: 'var(--space-3)', flex: 1, minWidth: 0, maxWidth: 900 }}>
-          {/* Prev arrow — fixed-width column, left aligned */}
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => prev && navigate(`/sets/${prev.id}`)}
-            disabled={!prev}
-            style={{
-              opacity: prev ? 1 : 0.3,
-              display: 'flex', alignItems: 'center', gap: 6,
-              justifySelf: 'start', maxWidth: '100%', overflow: 'hidden',
-            }}
-          >
-            <span style={{ flexShrink: 0 }}>←</span>
-            {prev && (
-              <span style={{ fontSize: '0.72rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {prev.name}
-              </span>
-            )}
-          </button>
-
-          {/* Set title — centered */}
-          <div style={{ textAlign: 'center', minWidth: 0 }}>
-            <h1 style={{ fontSize: '1.5rem' }}>{setData?.name}</h1>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-              {setData?.series}{setData?.release_date ? ` · ${new Date(setData.release_date).getFullYear()}` : ''}
+      {phone ? (
+        <>
+          {/* ── Breadcrumb, with Set Tools at the end ── */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+            <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <span style={{ cursor: 'pointer', color: 'var(--accent)' }} onClick={() => navigate('/')}>Collection</span>
+              {' / '}{setData?.name}
             </span>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowSetTools(true)}>⚙ Set Tools</button>
           </div>
 
-          {/* Next arrow — fixed-width column, right aligned */}
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => next && navigate(`/sets/${next.id}`)}
-            disabled={!next}
-            style={{
-              opacity: next ? 1 : 0.3,
-              display: 'flex', alignItems: 'center', gap: 6,
-              justifySelf: 'end', maxWidth: '100%', overflow: 'hidden',
-            }}
-          >
-            {next && (
-              <span style={{ fontSize: '0.72rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {next.name}
+          {/* ── Header: arrows at the sides, the set in the middle ── */}
+          <div style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) 44px', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
+            <button className="btn btn-ghost" onClick={() => prev && navigate(`/sets/${prev.id}`)} disabled={!prev}
+              title={prev ? prev.name : ''} aria-label={prev ? `Previous set: ${prev.name}` : 'No previous set'}
+              style={{ height: 44, justifyContent: 'center', padding: 0, fontSize: '1.1rem', opacity: prev ? 1 : 0.3 }}>
+              ←
+            </button>
+            <div style={{ textAlign: 'center', minWidth: 0 }}>
+              <h1 style={{ fontSize: '1.35rem' }}>{setData?.name}</h1>
+              <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                {setData?.series}{setData?.release_date ? ` · ${new Date(setData.release_date).getFullYear()}` : ''}
               </span>
-            )}
-            <span style={{ flexShrink: 0 }}>→</span>
-          </button>
+            </div>
+            <button className="btn btn-ghost" onClick={() => next && navigate(`/sets/${next.id}`)} disabled={!next}
+              title={next ? next.name : ''} aria-label={next ? `Next set: ${next.name}` : 'No next set'}
+              style={{ height: 44, justifyContent: 'center', padding: 0, fontSize: '1.1rem', opacity: next ? 1 : 0.3 }}>
+              →
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+        {/* ── Breadcrumb ── */}
+        <div style={{ marginBottom: 'var(--space-4)', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+          <span style={{ cursor: 'pointer', color: 'var(--accent)' }} onClick={() => navigate('/')}>
+            Collection
+          </span>
+          {' / '}
+          <span>{setData?.name}</span>
         </div>
 
-        <button
-          className="btn btn-ghost"
-          onClick={() => setShowSetTools(true)}
-        >
-          ⚙ Set Tools
-        </button>
-      </div>
+        {/* ── Header ── */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 'var(--space-4)', flexWrap: 'wrap', gap: 'var(--space-5)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr 140px', alignItems: 'center', gap: 'var(--space-3)', flex: 1, minWidth: 0, maxWidth: 900 }}>
+            {/* Prev arrow — fixed-width column, left aligned */}
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => prev && navigate(`/sets/${prev.id}`)}
+              disabled={!prev}
+              style={{
+                opacity: prev ? 1 : 0.3,
+                display: 'flex', alignItems: 'center', gap: 6,
+                justifySelf: 'start', maxWidth: '100%', overflow: 'hidden',
+              }}
+            >
+              <span style={{ flexShrink: 0 }}>←</span>
+              {prev && (
+                <span style={{ fontSize: '0.72rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {prev.name}
+                </span>
+              )}
+            </button>
+
+            {/* Set title — centered */}
+            <div style={{ textAlign: 'center', minWidth: 0 }}>
+              <h1 style={{ fontSize: '1.5rem' }}>{setData?.name}</h1>
+              <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+                {setData?.series}{setData?.release_date ? ` · ${new Date(setData.release_date).getFullYear()}` : ''}
+              </span>
+            </div>
+
+            {/* Next arrow — fixed-width column, right aligned */}
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => next && navigate(`/sets/${next.id}`)}
+              disabled={!next}
+              style={{
+                opacity: next ? 1 : 0.3,
+                display: 'flex', alignItems: 'center', gap: 6,
+                justifySelf: 'end', maxWidth: '100%', overflow: 'hidden',
+              }}
+            >
+              {next && (
+                <span style={{ fontSize: '0.72rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {next.name}
+                </span>
+              )}
+              <span style={{ flexShrink: 0 }}>→</span>
+            </button>
+          </div>
+
+          <button
+            className="btn btn-ghost"
+            onClick={() => setShowSetTools(true)}
+          >
+            ⚙ Set Tools
+          </button>
+        </div>
+        </>
+      )}
 
       {/* ── Stats ── */}
-      <SetStats cards={cards} childSets={childSets} alternateCards={alternateCards} sealedProducts={sealedProducts} />
+      <SetStats cards={cards} childSets={childSets} alternateCards={alternateCards} sealedProducts={sealedProducts} compact={phone} />
 
       {/* ── Filters ── */}
+      {phone ? (
+        // Phones: the quick filters sit behind a Filters button (blue while one is on).
+        <div style={{ display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-3)', alignItems: 'center' }}>
+          <div ref={filtersRef} style={{ position: 'relative', flexShrink: 0 }}>
+            <button className={`btn ${quickFilter !== 'all' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen}
+              style={{ height: 38 }}>
+              Filters {filtersOpen ? '▴' : '▾'}
+            </button>
+            {filtersOpen && (
+              <div className="panel" style={{
+                position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 50,
+                padding: 'var(--space-2)', display: 'grid', gap: 4, minWidth: 230,
+                boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+              }}>
+                {quickFilters.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    className={`btn ${quickFilter === key ? 'btn-primary' : 'btn-ghost'}`}
+                    style={{ justifyContent: 'flex-start', border: 'none', padding: '10px 12px' }}
+                    onClick={() => { setQuickFilter(key); setFiltersOpen(false); }}
+                  >
+                    {key === 'all' ? 'All cards' : label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <input
+            className="input"
+            placeholder="Search…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ flex: 1, minWidth: 0, height: 38 }}
+          />
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+            {sortedCards.length === cards.length ? `${cards.length} cards` : `${sortedCards.length} of ${cards.length}`}
+          </span>
+        </div>
+      ) : (
       <div style={{ display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-3)', flexWrap: 'wrap', alignItems: 'center' }}>
-        {[
-          { key: 'all',
-            label: 'Clear' },
-          { key: 'missing_regular',
-            label: `Missing Regular (${cards.filter(c => matchesQuickFilter(c, 'missing_regular', variantType, rarityRules)).length})` },
-          { key: 'missing_fullart',
-            label: `Missing Full Art (${cards.filter(c => matchesQuickFilter(c, 'missing_fullart', variantType, rarityRules)).length})` },
-          { key: 'missing_reverse',
-            label: `Missing ${variantType === 'first_edition' ? 'First Edition' : 'Reverse'} (${cards.filter(c => matchesQuickFilter(c, 'missing_reverse', variantType)).length})` },
-          { key: 'missing_all',
-            label: `Missing All (${cards.filter(c => matchesQuickFilter(c, 'missing_all', variantType)).length})` },
-        ].map(({ key, label }) => (
+        {quickFilters.map(({ key, label }) => (
           <button
             key={key}
             className={`btn btn-sm ${quickFilter === key ? 'btn-primary' : 'btn-ghost'}`}
@@ -476,48 +570,15 @@ export default function SetView() {
           {sortedCards.length} card{sortedCards.length !== 1 ? 's' : ''}
         </span>
       </div>
+      )}
 
       {/* ── Card Table ── */}
       <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-                <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)' }}>
-                  {[
-                    { label: '#',            col: 'number' },
-                    { label: 'Name',         col: 'name' },
-                    { label: 'Type',         col: null },
-                    { label: 'Rarity',       col: 'rarity' },
-                    { label: 'Regular',      col: null },
-                    ...(showVariantCol ? [{ label: setData?.variant_type === 'first_edition' ? 'First Edition' : 'Reverse Holo', col: null }] : []),
-                    { label: 'Storage',      col: null },
-                    { label: 'Condition',    col: null },
-                    { label: 'Graded',       col: null },
-                    { label: 'Price',        col: 'price' },
-                    { label: 'Total',        col: null },
-                    ...(showVariantCol ? [
-                      { label: setData?.variant_type === 'first_edition' ? '1st Ed Price' : 'Rev Price', col: 'rev_price' },
-                      { label: setData?.variant_type === 'first_edition' ? '1st Ed Total' : 'Rev Total', col: null },
-                    ] : []),
-                  ].map(({ label, col }) => (
-                    <th
-                      key={label}
-                      style={{
-                        ...thStyle,
-                        cursor: col ? 'pointer' : 'default',
-                        userSelect: 'none',
-                        color: col && sortCol === col ? 'var(--accent)' : 'var(--text-secondary)',
-                      }}
-                      onClick={() => col && handleSort(col)}
-                    >
-                      {label}
-                      {col && sortCol === col && (
-                        <span style={{ marginLeft: 4 }}>{sortDir === 'asc' ? '↑' : '↓'}</span>
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+              <HeaderRow columns={mainColumns} compact={phone} sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+            </thead>
             <tbody>
               {sortedCards.map((card, idx) => (
                 <CardRow
@@ -526,7 +587,8 @@ export default function SetView() {
                   zebra={idx % 2 === 1}
                   variantType={setData?.variant_type}
                   showVariantCol={showVariantCol}
-                  colSpan={mainColSpan}
+                  colSpan={mainColumns.length}
+                  compact={phone}
                   onOwnedChange={handleOwnedChange}
                   onReverseOwnedChange={handleReverseOwnedChange}
                   onStorageChange={handleStorageChange}
@@ -544,7 +606,7 @@ export default function SetView() {
               ))}
               {sortedCards.length === 0 && (
                 <tr>
-                 <td colSpan={mainColSpan} style={{ textAlign: 'center', padding: 'var(--space-6)', color: 'var(--text-muted)' }}>
+                 <td colSpan={mainColumns.length} style={{ textAlign: 'center', padding: 'var(--space-6)', color: 'var(--text-muted)' }}>
                     No cards match the current filter.
                   </td>
                 </tr>
@@ -580,22 +642,7 @@ export default function SetView() {
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
-                  <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)' }}>
-                    {[
-                      { label: '#' }, { label: 'Name' }, { label: 'Type' },
-                      { label: 'Rarity' }, { label: 'Regular' },
-                      ...(showVariantCol ? [{ label: setData?.variant_type === 'first_edition' ? 'First Edition' : 'Reverse Holo' }] : []),
-                      { label: 'Storage' }, { label: 'Condition' },
-                      { label: 'Graded' },
-                      { label: 'Price' }, { label: 'Total' },
-                      ...(showVariantCol ? [
-                        { label: setData?.variant_type === 'first_edition' ? '1st Ed Price' : 'Rev Price' },
-                        { label: setData?.variant_type === 'first_edition' ? '1st Ed Total' : 'Rev Total' },
-                      ] : []),
-                    ].map(({ label }) => (
-                      <th key={label} style={{ ...thStyle, color: 'var(--text-secondary)' }}>{label}</th>
-                    ))}
-                  </tr>
+                  <HeaderRow columns={mainColumns} compact={phone} />
                 </thead>
                 <tbody>
                   {childCards.map((card, idx) => (
@@ -605,7 +652,8 @@ export default function SetView() {
                       zebra={idx % 2 === 1}
                       variantType={setData?.variant_type}
                       showVariantCol={showVariantCol}
-                      colSpan={mainColSpan}
+                      colSpan={mainColumns.length}
+                      compact={phone}
                       onOwnedChange={handleOwnedChange}
                       onReverseOwnedChange={handleReverseOwnedChange}
                       onStorageChange={handleStorageChange}
@@ -652,42 +700,7 @@ export default function SetView() {
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
-                  <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)' }}>
-                    {[
-                      { label: '#',            col: 'number' },
-                      { label: 'Name',         col: 'name' },
-                      { label: 'Type',         col: null },
-                      { label: 'Rarity',       col: 'rarity' },
-                      { label: 'Regular',      col: null },
-                      ...(showVariantCol ? [{ label: setData?.variant_type === 'first_edition' ? 'First Edition' : 'Reverse Holo', col: null }] : []),
-                      { label: 'Storage',      col: null },
-                      { label: 'Condition',    col: null },
-                      { label: 'Graded',       col: null },
-                      { label: 'Price',        col: 'price' },
-                      { label: 'Total',        col: null },
-                      ...(showVariantCol ? [
-                        { label: setData?.variant_type === 'first_edition' ? '1st Ed Price' : 'Rev Price', col: 'rev_price' },
-                        { label: setData?.variant_type === 'first_edition' ? '1st Ed Total' : 'Rev Total', col: null },
-                      ] : []),
-                      { label: 'Notes',        col: null },
-                    ].map(({ label, col }) => (
-                      <th
-                        key={label}
-                        style={{
-                          ...thStyle,
-                          cursor: col ? 'pointer' : 'default',
-                          userSelect: 'none',
-                          color: col && altSortCol === col ? 'var(--accent)' : 'var(--text-secondary)',
-                        }}
-                        onClick={() => col && handleAltSort(col)}
-                      >
-                        {label}
-                        {col && altSortCol === col && (
-                          <span style={{ marginLeft: 4 }}>{altSortDir === 'asc' ? '↑' : '↓'}</span>
-                        )}
-                      </th>
-                    ))}
-                  </tr>
+                  <HeaderRow columns={altColumns} compact={phone} sortCol={altSortCol} sortDir={altSortDir} onSort={handleAltSort} />
                 </thead>
                 <tbody>
                   {sortedAlternateCards.map((card, idx) => (
@@ -698,7 +711,8 @@ export default function SetView() {
                       variantType={setData?.variant_type}
                       showVariantCol={showVariantCol}
                       showNotesCol={true}
-                      colSpan={altColSpan}
+                      colSpan={altColumns.length}
+                      compact={phone}
                       onOwnedChange={handleOwnedChange}
                       onReverseOwnedChange={handleReverseOwnedChange}
                       onStorageChange={handleStorageChange}
@@ -722,7 +736,7 @@ export default function SetView() {
       )}
 
       {/* ── Sealed Product Section ── */}
-      <SealedSection products={sealedProducts} onOwnedChange={handleSealedOwnedChange} />
+      <SealedSection products={sealedProducts} onOwnedChange={handleSealedOwnedChange} compact={phone} />
 
       {showSetTools && (
         <SetToolsModal
@@ -749,3 +763,89 @@ const thStyle = {
   whiteSpace: 'nowrap',
   fontFamily: 'var(--font-display)',
 };
+
+// Phones: smaller headings with less room around them (see CardRow's tdCompact).
+const thCompact = {
+  padding: '8px 4px',
+  fontSize: '0.62rem',
+  letterSpacing: '0.02em',
+};
+
+// The columns of a card table. On a phone (compact) the number and name share
+// a column, and type, storage, condition, grading and the totals are left out.
+// notes: the Alternates table's Notes column (under the name on a phone).
+function tableColumns({ compact, variantType, showVariantCol, notes = false }) {
+  const first = variantType === 'first_edition';
+  if (compact) {
+    return [
+      { label: '# / Name', sorts: [{ label: '#', col: 'number' }, { label: 'Name', col: 'name' }] },
+      { label: 'Rarity',   col: 'rarity' },
+      { label: 'Reg' },
+      ...(showVariantCol ? [{ label: first ? '1st' : 'Rev' }] : []),
+      { label: 'Price',    col: 'price', right: true },
+      ...(showVariantCol ? [{ label: first ? '1st $' : 'Rev $', col: 'rev_price', right: true }] : []),
+    ];
+  }
+  return [
+    { label: '#',            col: 'number' },
+    { label: 'Name',         col: 'name' },
+    { label: 'Type',         col: null },
+    { label: 'Rarity',       col: 'rarity' },
+    { label: 'Regular',      col: null },
+    ...(showVariantCol ? [{ label: first ? 'First Edition' : 'Reverse Holo', col: null }] : []),
+    { label: 'Storage',      col: null },
+    { label: 'Condition',    col: null },
+    { label: 'Graded',       col: null },
+    { label: 'Price',        col: 'price' },
+    { label: 'Total',        col: null },
+    ...(showVariantCol ? [
+      { label: first ? '1st Ed Price' : 'Rev Price', col: 'rev_price' },
+      { label: first ? '1st Ed Total' : 'Rev Total', col: null },
+    ] : []),
+    ...(notes ? [{ label: 'Notes', col: null }] : []),
+  ];
+}
+
+// A card table's heading row. With onSort the columns that have a col sort
+// the table (again flips the direction); without it nothing is clickable.
+function HeaderRow({ columns, compact = false, sortCol, sortDir, onSort }) {
+  const arrow = (col) => onSort && sortCol === col && (
+    <span style={{ marginLeft: 4 }}>{sortDir === 'asc' ? '↑' : '↓'}</span>
+  );
+  return (
+    <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)' }}>
+      {columns.map(({ label, col, right, sorts }, i) => {
+        const sortable = !!(onSort && col);
+        return (
+          <th
+            key={label}
+            style={{
+              ...thStyle,
+              ...(compact ? thCompact : null),
+              ...(compact && i === 0 ? { paddingLeft: 8 } : null),
+              ...(compact && i === columns.length - 1 ? { paddingRight: 8 } : null),
+              textAlign: right ? 'right' : 'left',
+              cursor: sortable ? 'pointer' : 'default',
+              userSelect: 'none',
+              color: sortable && sortCol === col ? 'var(--accent)' : 'var(--text-secondary)',
+            }}
+            onClick={() => sortable && onSort(col)}
+          >
+            {sorts ? sorts.map((part, n) => (
+              // several sortable parts in one heading ("# / Name" on a phone)
+              <Fragment key={part.col}>
+                {n > 0 && ' / '}
+                <span
+                  onClick={() => onSort?.(part.col)}
+                  style={{ cursor: onSort ? 'pointer' : 'default', color: onSort && sortCol === part.col ? 'var(--accent)' : undefined }}
+                >
+                  {part.label}{arrow(part.col)}
+                </span>
+              </Fragment>
+            )) : <>{label}{arrow(col)}</>}
+          </th>
+        );
+      })}
+    </tr>
+  );
+}

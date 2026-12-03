@@ -253,3 +253,76 @@ select.input { cursor: pointer; }
   .app-main { padding: var(--space-3); }
   .app-nav .app-brand-name { display: none; }
 }
+
+/* Phones: the bolt in the top bar opens the side menu (App.jsx). The width
+   matches PHONE_QUERY in hooks/usePhone.js. */
+.app-menu-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 44px;
+  padding: 0 var(--space-2);
+  margin-left: calc(-1 * var(--space-2));
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+.app-menu-button:active { background: var(--bg-elevated); }
+
+.side-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 500;
+  animation: fadeIn 0.15s ease;
+}
+.side-menu {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(280px, 80vw);
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.4);
+  padding: var(--safe-top) 0 var(--safe-bottom) var(--safe-left);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  animation: slideFromLeft 0.18s ease;
+}
+.side-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  flex-shrink: 0;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.05rem;
+  margin-bottom: var(--space-2);
+}
+.side-menu-link {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+}
+.side-menu-link:hover { text-decoration: none; background: var(--bg-elevated); }
+.side-menu-link.active {
+  color: var(--accent);
+  border-left-color: var(--accent);
+  background: var(--accent-light);
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideFromLeft { from { transform: translateX(-100%); } to { transform: translateX(0); } }

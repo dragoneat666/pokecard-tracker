@@ -70,6 +70,24 @@ export function rarityMeta(rarity) {
   return { color: 'var(--rarity-common)', label: rarity };
 }
 
+// A short name for a rarity, for the phone's set table (no room for
+// "Special Illustration Rare" there). Rarities not listed use their initials.
+const SHORT_RARITY = {
+  'Common': 'C', 'Uncommon': 'U', 'Rare': 'R', 'Holo Rare': 'H', 'Rare Holo': 'H',
+  'Double Rare': 'RR', 'Ultra Rare': 'UR', 'Illustration Rare': 'IR',
+  'Special Illustration Rare': 'SIR', 'Hyper Rare': 'HR', 'Secret Rare': 'SR',
+  'ACE SPEC Rare': 'ACE', 'Rare Ace': 'ACE', 'Rare BREAK': 'BRK', 'Promo': 'P',
+  'Shiny Rare': 'S', 'Shiny Holo Rare': 'SH', 'Shiny Ultra Rare': 'SUR',
+  'Radiant Rare': 'RAD', 'Rainbow Rare': 'RNB', 'Prism Rare': 'PS',
+  'Pikachu Rare': 'PIKA', 'Code Card': 'CODE', 'Unconfirmed': '?',
+};
+
+export function shortRarity(rarity) {
+  if (!rarity) return '—';
+  if (SHORT_RARITY[rarity]) return SHORT_RARITY[rarity];
+  return rarity.split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 4);
+}
+
 // Formats a price number as "$12.34" or "—" if null
 export function formatPrice(value) {
   if (value === null || value === undefined) return '—';

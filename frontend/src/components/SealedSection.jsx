@@ -4,11 +4,17 @@
 // (boxes, ETBs, blisters, cases) come from TCGTracking automatically and live
 // in their own table, so they never affect completion stats. Owned is a plain
 // count with +/- buttons since you can own several of the same product.
+//
+// compact (phones): tighter cells and no Total column (the heading has the
+// total), so the table fits without scrolling sideways.
 
 import { formatPrice } from '../rarity.js';
 
-export default function SealedSection({ products, onOwnedChange }) {
+export default function SealedSection({ products, onOwnedChange, compact = false }) {
   if (products.length === 0) return null;
+
+  const th = compact ? { ...thStyle, padding: '8px 4px', fontSize: '0.62rem', letterSpacing: '0.02em' } : thStyle;
+  const td = compact ? { ...tdStyle, padding: '6px 4px', fontSize: '0.82rem' } : tdStyle;
 
   const totalValue = products.reduce(
     (sum, p) => sum + (p.market_price ? parseFloat(p.market_price) * p.owned : 0), 0
@@ -37,11 +43,11 @@ export default function SealedSection({ products, onOwnedChange }) {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)' }}>
-                <th style={thStyle} />
-                <th style={thStyle}>Name</th>
-                <th style={thStyle}>Owned</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Price</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Total</th>
+                <th style={th} />
+                <th style={th}>Name</th>
+                <th style={th}>Owned</th>
+                <th style={{ ...th, textAlign: 'right', ...(compact ? { paddingRight: 8 } : null) }}>Price</th>
+                {!compact && <th style={{ ...th, textAlign: 'right' }}>Total</th>}
               </tr>
             </thead>
             <tbody>
@@ -55,7 +61,7 @@ export default function SealedSection({ products, onOwnedChange }) {
                       borderBottom: '1px solid var(--border)',
                     }}
                   >
-                    <td style={{ ...tdStyle, width: 56 }}>
+                    <td style={{ ...td, width: compact ? 48 : 56, ...(compact ? { paddingLeft: 8 } : null) }}>
                       {p.image_url && (
                         <img
                           src={p.image_url}
@@ -65,9 +71,9 @@ export default function SealedSection({ products, onOwnedChange }) {
                         />
                       )}
                     </td>
-                    <td style={{ ...tdStyle, fontWeight: 600 }}>{p.name}</td>
-                    <td style={tdStyle}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <td style={{ ...td, fontWeight: 600 }}>{p.name}</td>
+                    <td style={td}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 2 : 6 }}>
                         <button
                           className="btn btn-ghost btn-sm"
                           disabled={p.owned === 0}
@@ -88,16 +94,18 @@ export default function SealedSection({ products, onOwnedChange }) {
                         </button>
                       </div>
                     </td>
-                    <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'var(--font-display)' }}>
+                    <td style={{ ...td, textAlign: 'right', fontFamily: 'var(--font-display)', whiteSpace: 'nowrap', ...(compact ? { paddingRight: 8 } : null) }}>
                       <span style={{ color: p.market_price ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                         {formatPrice(p.market_price)}
                       </span>
                     </td>
-                    <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'var(--font-display)' }}>
-                      <span style={{ color: rowTotal ? 'var(--success)' : 'var(--text-muted)' }}>
-                        {formatPrice(rowTotal)}
-                      </span>
-                    </td>
+                    {!compact && (
+                      <td style={{ ...td, textAlign: 'right', fontFamily: 'var(--font-display)' }}>
+                        <span style={{ color: rowTotal ? 'var(--success)' : 'var(--text-muted)' }}>
+                          {formatPrice(rowTotal)}
+                        </span>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import Dashboard from './pages/Dashboard.jsx';
 import SetView   from './pages/SetView.jsx';
 import Admin     from './pages/Admin.jsx';
@@ -17,6 +17,7 @@ import CardPage  from './pages/CardPage.jsx';
 import { ServerSetup, UpdateBanner, needsServer } from './components/AppShell.jsx';
 import { isNative } from './api.js';
 import { okToLeave } from './leaveGuard.js';
+import { usePhone } from './hooks/usePhone.js';
 
 // The Android app opens on the Grading tab (once per launch; after that the
 // Collection link works as usual).
@@ -31,16 +32,46 @@ function StartOnGrading() {
   return null;
 }
 
+// The tabs of the top bar (and of the phone's side menu).
+const TABS = [
+  { to: '/',             label: 'Collection', end: true },
+  { to: '/topps',        label: 'Topps' },
+  { to: '/burger-king',  label: 'Burger King Cards' },
+  { to: '/mini-tins',    label: 'Mini Tin Art' },
+  { to: '/coins',        label: 'Coins' },
+  { to: '/card-browser', label: 'Card Browser' },
+  { to: '/grading',      label: 'Grading' },
+  { to: '/reports',      label: 'Reports' },
+  { to: '/bulk',         label: 'Bulk' },
+  { to: '/admin',        label: 'Admin' },
+];
+
+// Which tab a page belongs to: a set page is part of Collection, a Topps
+// checklist part of Topps, and so on. The card page belongs to none.
+function tabOf(pathname) {
+  const first = '/' + (pathname.split('/')[1] || '');
+  if (first === '/' || first === '/sets') return TABS[0];
+  return TABS.find(t => t.to === first) || null;
+}
+
 function Layout() {
   const location = useLocation();
+  const phone = usePhone();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // a check in progress on the Grading tab asks before a link leaves it
+  const guardLinks = (e) => {
+    const link = e.target.closest('a');
+    if (link && link.pathname !== location.pathname && !okToLeave()) { e.preventDefault(); e.stopPropagation(); }
+  };
+
+  // the side menu closes once a link in it has been followed (or the phone turned sideways)
+  useEffect(() => { setMenuOpen(false); }, [location.pathname, phone]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <StartOnGrading />
-      {/* a check in progress on the Grading tab asks before a link leaves it */}
-      <nav className="app-nav" onClickCapture={(e) => {
-        const link = e.target.closest('a');
-        if (link && link.pathname !== location.pathname && !okToLeave()) { e.preventDefault(); e.stopPropagation(); }
-      }} style={{
+      <nav className="app-nav" onClickCapture={guardLinks} style={{
         background: 'var(--bg-surface)',
         borderBottom: '1px solid var(--border)',
         padding: 'var(--safe-top) var(--space-5) 0',
@@ -52,34 +83,39 @@ function Layout() {
         top: 0,
         zIndex: 100,
       }}>
-        <NavLink to="/" style={{
-          fontFamily: 'var(--font-display)',
-          fontWeight: 800,
-          fontSize: '1.1rem',
-          color: 'var(--text-primary)',
-          textDecoration: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--space-2)',
-          marginRight: 'var(--space-3)',
-        }}>
-          ⚡ <span className="app-brand-name">PokeCard Tracker</span>
-        </NavLink>
-        <NavLink to="/"       style={navStyle} end>Collection</NavLink>
-        <NavLink to="/topps" style={navStyle}>Topps</NavLink>
-        <NavLink to="/burger-king" style={navStyle}>Burger King Cards</NavLink>
-        <NavLink to="/mini-tins" style={navStyle}>Mini Tin Art</NavLink>
-        <NavLink to="/coins" style={navStyle}>Coins</NavLink>
-        <NavLink to="/card-browser" style={navStyle}>Card Browser</NavLink>
-        <NavLink to="/grading" style={navStyle}>Grading</NavLink>
-        <NavLink to="/reports" style={navStyle}>Reports</NavLink>
-        <NavLink to="/bulk" style={navStyle}>Bulk</NavLink>
-        <NavLink to="/admin" style={navStyle}>Admin</NavLink>
+        {phone ? (
+          // On a phone the tabs live in a side menu that the bolt opens.
+          <button type="button" className="app-menu-button" onClick={() => setMenuOpen(true)}
+            aria-label="Open the menu" aria-expanded={menuOpen}>
+            <span style={{ fontSize: '1.25rem' }}>⚡</span>
+            <span>{tabOf(location.pathname)?.label}</span>
+          </button>
+        ) : (
+          <>
+            <NavLink to="/" style={{
+              fontFamily: 'var(--font-display)',
+              fontWeight: 800,
+              fontSize: '1.1rem',
+              color: 'var(--text-primary)',
+              textDecoration: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 'var(--space-2)',
+              marginRight: 'var(--space-3)',
+            }}>
+              ⚡ <span className="app-brand-name">PokeCard Tracker</span>
+            </NavLink>
+            {TABS.map(t => <NavLink key={t.to} to={t.to} end={t.end} style={navStyle}>{t.label}</NavLink>)}
+          </>
+        )}
         <div style={{ flex: 1 }} />
         <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
           Denflix
         </span>
       </nav>
+      {phone && menuOpen && (
+        <SideMenu current={tabOf(location.pathname)} onClose={() => setMenuOpen(false)} onClickCapture={guardLinks} />
+      )}
       {/* below the top bar: above it, it sat under the phone's status bar */}
       <UpdateBanner />
       <main className="app-main" style={{ flex: 1, minWidth: 0 }}>
@@ -104,6 +140,36 @@ function Layout() {
           <Route path="/admin"    element={<Admin />} />
         </Routes>
       </main>
+    </div>
+  );
+}
+
+// The phone's side menu: the top bar's tabs, one per line, sliding in from
+// the left. Tapping outside it, the X or a tab closes it.
+function SideMenu({ current, onClose, onClickCapture }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    // the page behind doesn't scroll while the menu is open
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = before; };
+  }, [onClose]);
+
+  return (
+    <div className="side-menu-backdrop" onClick={onClose}>
+      <nav className="side-menu" onClick={e => e.stopPropagation()} onClickCapture={onClickCapture} aria-label="Menu">
+        <div className="side-menu-head">
+          <span>⚡ PokeCard Tracker</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close the menu">✕</button>
+        </div>
+        {TABS.map(t => (
+          <Link key={t.to} to={t.to} onClick={onClose}
+            className={`side-menu-link${current === t ? ' active' : ''}`}>
+            {t.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

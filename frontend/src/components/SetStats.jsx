@@ -4,10 +4,12 @@
 // Owned/completion only count the main cards and subsets. Value counts
 // everything in the set: main cards, subsets, alternates and sealed product,
 // using the graded price for graded slots (same as the row totals).
+//
+// compact (phones): the boxes fill the width, 4 to a row, with smaller text.
 
 import { formatPrice } from '../rarity.js';
 
-export default function SetStats({ cards, childSets = [], alternateCards = [], sealedProducts = [] }) {
+export default function SetStats({ cards, childSets = [], alternateCards = [], sealedProducts = [], compact = false }) {
   const allCards = [
     ...cards,
     ...childSets.flatMap(({ cards }) => cards),
@@ -44,7 +46,12 @@ export default function SetStats({ cards, childSets = [], alternateCards = [], s
   ];
 
   return (
-    <div style={{
+    <div style={compact ? {
+      display: 'grid',
+      gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+      gap: 6,
+      marginBottom: 'var(--space-3)',
+    } : {
       display: 'flex',
       gap: 'var(--space-3)',
       marginBottom: 'var(--space-4)',
@@ -55,16 +62,17 @@ export default function SetStats({ cards, childSets = [], alternateCards = [], s
           background: 'var(--bg-surface)',
           border: '1px solid var(--border)',
           borderRadius: 'var(--radius-md)',
-          padding: '8px 14px',
-          minWidth: 110,
+          padding: compact ? '6px 7px' : '8px 14px',
+          minWidth: compact ? 0 : 110,
         }}>
-          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>
+          <div style={{ fontSize: compact ? '0.6rem' : '0.7rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: compact ? '0.02em' : '0.05em', marginBottom: 2, lineHeight: compact ? 1.25 : undefined }}>
             {s.label}
           </div>
           <div style={{
             fontFamily: 'var(--font-display)',
             fontWeight: 800,
-            fontSize: '1rem',
+            fontSize: compact ? '0.9rem' : '1rem',
+            whiteSpace: 'nowrap',
             color: s.highlight ? 'var(--success)' : s.strong ? 'var(--accent)' : 'var(--text-primary)',
           }}>
             {s.value}
