@@ -15,6 +15,9 @@
 // "1 to sell" instead (until the second box is unticked). After that (or
 // with one copy checked on the Grading tab) it shows the estimated grade of
 // the copy you have, e.g. "est 9", and still opens it there.
+//
+// The card's name opens its card page (pages/CardPage.jsx), which reuses the
+// checkbox, graded slot and type pill below.
 
 import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -109,7 +112,9 @@ const CardRow = memo(function CardRow({
 
         {/* Name */}
         <td style={{ ...tdStyle, fontWeight: 600, whiteSpace: 'nowrap' }}>
-          <HoverPreview imageUrl={card.image_url}>{card.name}</HoverPreview>
+          <HoverPreview imageUrl={card.image_url}>
+            <Link to={`/cards/${card.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{card.name}</Link>
+          </HoverPreview>
         </td>
 
         {/* Type */}
@@ -318,7 +323,7 @@ export default CardRow;
 // ── Graded Slot ───────────────────────────────────────────────────────────────
 // One independent graded sub-section: company + grade + price + check-price.
 // Used twice per graded card (Regular and Reverse/1st Edition).
-function GradedSlot({
+export function GradedSlot({
   label, cardId, slotKey, company, grade, price,
   onChange, onCheckPrices, checking, showResults, gradedOptions, gradedError, onSelectOption, onCloseResults,
 }) {
@@ -445,7 +450,7 @@ function GradingLink({ card, slot = 'regular', toSell = false, estimate = null }
   );
 }
 
-function Checkbox({ checked, onClick, title, dim = false, color = 'var(--success)' }) {
+export function Checkbox({ checked, onClick, title, dim = false, color = 'var(--success)' }) {
   return (
     <div
       role="checkbox"
@@ -499,7 +504,7 @@ const ELEMENTAL_TYPES = [
 // Special Energy has no energy-type field in our data, so take the element
 // from the card name (e.g. "Double Colorless Energy", "Darkness Energy") and
 // fall back to tan when the name doesn't mention one (e.g. "Rainbow Energy").
-function getTypeColor(card) {
+export function getTypeColor(card) {
   const type = card.pokemon_type;
   if (!type) return null;
   if (type === 'Special Energy') {
@@ -510,7 +515,7 @@ function getTypeColor(card) {
     Object.entries(TYPE_COLORS).find(([key]) => type.includes(key))?.[1] || null;
 }
 
-function TypePip({ type, color: colorProp }) {
+export function TypePip({ type, color: colorProp }) {
   const color = colorProp || '#8b92b8';
   return (
     <span style={{

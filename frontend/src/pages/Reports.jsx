@@ -134,7 +134,7 @@ function CardTile({ card, rank }) {
 
   return (
     <Link
-      to={`/sets/${card.set_id}`}
+      to={`/cards/${card.id}`}
       style={{
         display: 'flex',
         gap: 'var(--space-4)',
@@ -236,7 +236,7 @@ function ReportTable({ rows, targetStorage, onStorageChange }) {
                 <td style={tdStyle}>{card.card_number}</td>
                 <td style={{ ...tdStyle, fontWeight: 600 }}>
                   <HoverPreview imageUrl={card.image_url}>
-                    <Link to={`/sets/${card.set_id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none' }}>
+                    <Link to={`/cards/${card.id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none' }}>
                       {card.name}
                     </Link>
                   </HoverPreview>

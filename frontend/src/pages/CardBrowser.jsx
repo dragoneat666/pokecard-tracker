@@ -13,7 +13,7 @@
 // boxes wait a moment after the last key before searching.
 
 import { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 
 const FILTER_KEYS = ['pokemon', 'illustrator', 'set', 'rarity', 'type', 'kind'];
@@ -229,17 +229,18 @@ export default function CardBrowser() {
         transition: 'opacity var(--transition)',
       }}>
         {cards.map(card => (
-          <div
+          <Link
             key={card.id}
+            to={`/cards/${card.id}`}
             onMouseEnter={e => setPreview({ card, rect: e.currentTarget.getBoundingClientRect() })}
             onMouseLeave={() => setPreview(p => (p?.card.id === card.id ? null : p))}
-            style={{ aspectRatio: '63 / 88', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--bg-elevated)' }}
+            style={{ display: 'block', aspectRatio: '63 / 88', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--bg-elevated)' }}
           >
             <img
               src={card.image_url} alt={card.name} loading="lazy"
               style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
             />
-          </div>
+          </Link>
         ))}
       </div>
 

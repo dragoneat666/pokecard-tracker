@@ -96,6 +96,7 @@ export const api = {
 
   // ── Cards ──────────────────────────────────────────────────────────────────
   cards: {
+    get:             (id)           => request('GET',   `/cards/${id}`),
     setOwned:        (id, owned)    => request('PATCH', `/cards/${id}/owned`,         { owned }),
     setReverseOwned: (id, owned)    => request('PATCH', `/cards/${id}/reverse-owned`, { owned }),
     setStorage:      (id, storage)  => request('PATCH', `/cards/${id}/storage`,       { storage }),

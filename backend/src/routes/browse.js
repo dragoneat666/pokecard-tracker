@@ -18,6 +18,7 @@
 // are left out so a card never shows up twice.
 
 import { Router } from 'express';
+import { largePicture } from '../utils/cardPictures.js';
 import { query } from '../db.js';
 
 const router = Router();
@@ -53,18 +54,6 @@ const NUMBER_ORDER = `
   NULLIF(REGEXP_REPLACE(SPLIT_PART(c.card_number, '/', 1), '[^0-9]', '', 'g'), '')::BIGINT NULLS LAST,
   c.card_number, c.id
 `;
-
-// The bigger picture for the hover preview (the stored one is 200 px wide).
-// Both picture hosts have larger sizes of the same file, named differently.
-function largePicture(url) {
-  if (/^https:\/\/tcgplayer-cdn\.tcgplayer\.com\/product\/\d+_200w\.jpg$/.test(url)) {
-    return url.replace(/_200w\.jpg$/, '_in_1000x1000.jpg');
-  }
-  if (/^https:\/\/cdn\.tcgtracking\.com\/product\/\d+_200w\.jpg$/.test(url)) {
-    return url.replace(/_200w\.jpg$/, '_1000w.jpg');
-  }
-  return url;
-}
 
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

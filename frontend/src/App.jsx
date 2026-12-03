@@ -13,6 +13,7 @@ import CoinGeneration from './pages/CoinGeneration.jsx';
 import CardBrowser from './pages/CardBrowser.jsx';
 import GradingLab from './pages/GradingLab.jsx';
 import Grading   from './pages/Grading.jsx';
+import CardPage  from './pages/CardPage.jsx';
 import { ServerSetup, UpdateBanner, needsServer } from './components/AppShell.jsx';
 import { isNative } from './api.js';
 import { okToLeave } from './leaveGuard.js';
@@ -94,6 +95,7 @@ function Layout() {
           <Route path="/coins"    element={<Coins />} />
           <Route path="/coins/:id" element={<CoinGeneration />} />
           <Route path="/card-browser" element={<CardBrowser />} />
+          <Route path="/cards/:id" element={<CardPage />} />
           <Route path="/grading" element={<Grading />} />
           <Route path="/grading/lab" element={<GradingLab />} />
           <Route path="/reports"  element={<Reports />} />

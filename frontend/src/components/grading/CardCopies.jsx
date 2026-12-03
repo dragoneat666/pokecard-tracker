@@ -39,7 +39,7 @@ export function CardHeader({ card, slot, onSlot }) {
     <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
       {card.image_url && <img src={card.image_url} alt="" style={{ width: 56, borderRadius: 4, flex: 'none' }} />}
       <div style={{ display: 'grid', gap: 2, minWidth: 0 }}>
-        <b>{card.name}{slot === 'reverse' ? ` (${reverseName(card)})` : ''}</b>
+        <b><Link to={`/cards/${card.id}`} style={{ color: 'inherit' }}>{card.name}</Link>{slot === 'reverse' ? ` (${reverseName(card)})` : ''}</b>
         <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
           <Link to={`/sets/${card.set_id}`}>{card.set_name}</Link> · {card.card_number} · you own {owned}
         </span>
@@ -90,7 +90,9 @@ export function CardView({ data, slot, settings, notice, onSlot, onCheck, onComp
   );
 }
 
-function CopyRow({ copy, n, settings, onDelete, onStatus, onLabel }) {
+// One saved copy: its estimate and Details. The card page shows it without
+// onDelete / onStatus / onLabel, so without the buttons that change it.
+export function CopyRow({ copy, n, settings, onDelete, onStatus, onLabel }) {
   const est = estimateOf(copy.result?.sides, settings);
   const st = STATUS[copy.status] || STATUS.checked;
   const [open, setOpen] = useState(false);
@@ -111,10 +113,10 @@ function CopyRow({ copy, n, settings, onDelete, onStatus, onLabel }) {
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Saved {new Date(copy.created_at).toLocaleDateString()}</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
             <button className="btn btn-primary" onClick={() => setOpen(o => !o)}>{open ? 'Hide details' : 'Details'}</button>
-            <button className="btn btn-ghost btn-sm" onClick={onLabel}>Rename</button>
-            {copy.status === 'sell' && <button className="btn btn-ghost btn-sm" onClick={() => onStatus('checked')}>Not selling it</button>}
-            {copy.status === 'keep' && <button className="btn btn-ghost btn-sm" onClick={() => onStatus('checked')}>Undo keep</button>}
-            <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={onDelete}>Remove</button>
+            {onLabel && <button className="btn btn-ghost btn-sm" onClick={onLabel}>Rename</button>}
+            {onStatus && copy.status === 'sell' && <button className="btn btn-ghost btn-sm" onClick={() => onStatus('checked')}>Not selling it</button>}
+            {onStatus && copy.status === 'keep' && <button className="btn btn-ghost btn-sm" onClick={() => onStatus('checked')}>Undo keep</button>}
+            {onDelete && <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={onDelete}>Remove</button>}
           </div>
         </div>
       </div>

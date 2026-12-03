@@ -1,6 +1,7 @@
 // routes/cards.js
 //
 // Handles card-level operations:
+//   GET    /api/cards/:id                — everything kept for one card (its card page)
 //   PATCH  /api/cards/:id/owned          — update owned count (checkbox clicks)
 //   PATCH  /api/cards/:id/reverse-owned  — update reverse holo owned count
 //   PATCH  /api/cards/:id/storage        — change storage type
@@ -17,6 +18,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { getGradedPricesByTcgPlayerId } from '../utils/gradedPricing.js';
+import { largePicture } from '../utils/cardPictures.js';
 
 const router = Router();
 
@@ -38,6 +40,46 @@ function isCollectorRarity(rarity) {
   if (!rarity) return false;
   return !BASIC_RARITIES.has(rarity);
 }
+
+// ─── GET /api/cards/:id ───────────────────────────────────────────────────────
+// Everything kept for one card, for its card page: the card, its set, the
+// reverse holo / 1st edition row, today's prices, and the price history with
+// one price a day (the last one fetched that day), oldest first. The grading
+// copies come from GET /api/grading/cards/:id.
+router.get('/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Not a card id' });
+    const { rows } = await query(`
+      SELECT c.*,
+        s.name AS set_name, s.series, s.set_code, s.release_date, s.symbol_url AS set_symbol_url,
+        s.variant_type, s.parent_set_id, ps.name AS parent_set_name,
+        COALESCE(rh.owned, 0) AS reverse_owned,
+        rh.is_graded AS reverse_is_graded, rh.grading_company AS reverse_grading_company,
+        rh.grade AS reverse_grade, rh.graded_price AS reverse_graded_price,
+        cp.market_price, cp.low_price, cp.mid_price, cp.holofoil_price, cp.reverse_holo_price,
+        cp.fetched_at AS price_updated_at
+      FROM cards c
+      JOIN sets s ON s.id = c.set_id
+      LEFT JOIN sets ps ON ps.id = s.parent_set_id
+      LEFT JOIN reverse_holos rh ON rh.card_id = c.id
+      LEFT JOIN current_prices cp ON cp.card_id = c.id
+      WHERE c.id = $1
+    `, [id]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Card not found' });
+    const history = await query(`
+      SELECT DISTINCT ON (fetched_at::date)
+        to_char(fetched_at::date, 'YYYY-MM-DD') AS day, market_price, reverse_holo_price
+      FROM prices
+      WHERE card_id = $1
+      ORDER BY fetched_at::date, fetched_at DESC
+    `, [id]);
+    const card = rows[0];
+    res.json({ card: { ...card, large_image_url: largePicture(card.image_url) }, history: history.rows });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // ─── PATCH /api/cards/:id/owned ───────────────────────────────────────────────
 // The core checkbox endpoint. Called whenever you click a checkbox in the UI.
