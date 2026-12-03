@@ -214,6 +214,10 @@ export const GRADING_DEFAULTS = {
     // though it lines up. On the sent-for-testing photos, outlines found 3 mm
     // in or 1.5 mm off scored at most 0.27; lined-up photos 0.18-0.92.
     minBorderMatch: 0.35,
+    // Photos asked for in a row before the edges review (the first + turned
+    // ones, a quarter turn each time). 2 = one sideways photo, then more only
+    // when the review offers them.
+    photosAsked: 4,
     // Focus of the photo as taken (grading/sharpness.js, on the straightened
     // card): sharp photos scored 0.58-0.76, out-of-focus ones 0.39-0.45 (all
     // had passed the camera's check on its preview). Under minSharp the first

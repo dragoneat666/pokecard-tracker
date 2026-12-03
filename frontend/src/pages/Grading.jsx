@@ -58,16 +58,17 @@ import { drawCanvas, imageCanvas, useCanvasWidth } from '../components/grading/c
 
 const centering = analyzer('centering');
 const NAMES = { front: 'front', back: 'back' };
-// The extra photos for the edges check, by photo number. A glint has to land
-// in the same place in every photo to pass for whitening, which a light
-// almost never manages once the card has been turned three ways.
+// The extra photos for the edges check, by photo number: a quarter turn the
+// same way each time. A glint has to land in the same place in every photo
+// to pass for whitening, which a light almost never manages once the card
+// has been turned three ways.
 const TURNS = {
   2: { label: 'sideways', guide: 'landscape',
     how: 'turn the card a quarter turn where it lies, so it\'s sideways, and take another photo with the phone held the same way as before.' },
-  3: { label: 'sideways the other way', guide: 'landscape',
-    how: 'turn the card so it\'s sideways the other way (half a turn from the last photo), with the phone held the same way as before.' },
-  4: { label: 'upside down', guide: 'portrait',
-    how: 'turn the card upside down compared with the first photo, with the phone held the same way as before.' },
+  3: { label: 'upside down', guide: 'portrait',
+    how: 'turn the card another quarter turn the same way, so it\'s upside down compared with the first photo, with the phone held the same way as before.' },
+  4: { label: 'sideways the other way', guide: 'landscape',
+    how: 'turn the card one more quarter turn the same way, so it\'s sideways the other way, with the phone held the same way as before.' },
 };
 const MAX_PHOTOS = 4;
 
@@ -353,6 +354,11 @@ export default function Grading() {
       const extras = [...(work.extras || []), {
         image, scan, label: TURNS[n].label, photo, camera, photoSize: [bitmap.width, bitmap.height], quad: found.quad, strip, sharp, match, border,
       }];
+      // more photos still to take in a row: straight on to the next turn
+      if (1 + extras.length < Math.min(settings.edges.photosAsked ?? 2, MAX_PHOTOS)) {
+        setWork(w => ({ ...w, extras }));
+        return;
+      }
       showEdges(combineScans([work.scanA, ...extras.map(x => x.scan)], settings), extras);
     } finally {
       bitmap.close?.();
@@ -551,11 +557,17 @@ export default function Grading() {
       {step === 'turned' && work && (() => {
         const n = (work.extras?.length || 0) + 2;
         const turn = TURNS[n];
+        const asked = Math.min(settings.edges.photosAsked ?? 2, MAX_PHOTOS);
+        const total = n <= asked ? asked : MAX_PHOTOS;
+        // skipping the rest: the review from the photos taken so far (kept as
+        // it was if it's already been shown for them)
+        const skipRest = () => work.edges && work.edges.extras === work.extras ? setStep('edges')
+          : showEdges(combineScans([work.scanA, ...work.extras.map(x => x.scan)], settings), work.extras);
         return (
           <>
             <section className="panel" style={{ display: 'grid', gap: 'var(--space-2)' }}>
               <p style={{ margin: 0 }}>
-                <b>Edges check, photo {n} of {n === 2 ? 2 : MAX_PHOTOS}:</b> {turn.how}
+                <b>Edges check, photo {n} of {total}:</b> {turn.how}
               </p>
               <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                 {n === 2
@@ -566,7 +578,7 @@ export default function Grading() {
             <CameraCapture key={`${side}-turned-${n}`} sideName={`${NAMES[side]} (${turn.label})`} onPhoto={onTurnedPhoto} guide={turn.guide} />
             {n === 2
               ? <button className="btn btn-ghost" onClick={() => showEdges(work.scanA)}>Skip: check the edges from the first photo only</button>
-              : <button className="btn btn-ghost" onClick={() => setStep('edges')}>Skip: keep the result from {n - 1} photos</button>}
+              : <button className="btn btn-ghost" onClick={skipRest}>Skip: keep the result from {n - 1} photos</button>}
             <button className="btn btn-ghost" onClick={() => setStep('centering')}>Back to the lines</button>
           </>
         );
