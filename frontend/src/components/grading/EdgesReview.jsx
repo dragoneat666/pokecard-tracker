@@ -43,7 +43,13 @@ export default function EdgesReview({ edges, onToggle, onToggleNick, onCountAllM
   const countAll = onCountAllMaybe && maybeLeft >= 2, countNone = onCountNone && counted >= 2;
   return (
     <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
-      <EdgesCard edges={edges} maxWidth={360} suggestions />
+      <EdgesCard edges={edges} maxWidth={360} suggestions
+        onSpotTap={onToggle} onNickTap={onToggleNick} />
+      {(list.length > 0 || nicks.length > 0) && (
+        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'center' }}>
+          Tap a number on the picture to count it or not (not where numbers are on top of each other).
+        </p>
+      )}
       {doubtTracks.length > 0 && (
         <p style={{ margin: 0, color: 'var(--warning)' }}>
           ⚠️ The {namesOf(doubtTracks)} may only be glinting in the light (marked in amber), so
@@ -146,14 +152,28 @@ export default function EdgesReview({ edges, onToggle, onToggleNick, onCountAllM
 // suggestions (only with `suggestions`) dashed. userMarks: the user's own
 // marks ({ kind, x, y } in mm from the card's top-left corner) as lettered
 // yellow rings. onTap(x, y): a tap on the card, in mm.
-export function EdgesCard({ edges, maxWidth = 360, marks = true, suggestions = false, userMarks = [], onTap = null }) {
+// onSpotTap(id) / onNickTap(id): a tap on a spot's number / a nick's label
+// (counts it or not). Only when one label is under the finger: where several
+// are on top of each other the tap does nothing, so it can't change the wrong one.
+const LABEL_REACH = 14;   // px from a label's centre that still counts as on it
+export function EdgesCard({ edges, maxWidth = 360, marks = true, suggestions = false, userMarks = [], onTap = null, onSpotTap = null, onNickTap = null }) {
   const { scan, spots, ignored, doubtTracks, margin, image } = edges;
   const nicks = edges.nicks || [];
   const nickYes = edges.nickYes || [];
   const [wrapRef, cssW] = useCanvasWidth();
   const ref = useRef(null);
   const scaleRef = useRef(1);
+  const labelsRef = useRef([]);   // where each number was drawn: { x, y, id, nick }
+  const tapLabel = (e) => {
+    const box = ref.current.getBoundingClientRect();
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    const hits = labelsRef.current.filter(l => (l.nick ? onNickTap : onSpotTap) && Math.hypot(l.x - x, l.y - y) <= LABEL_REACH);
+    if (hits.length !== 1) return hits.length > 1;
+    (hits[0].nick ? onNickTap : onSpotTap)(hits[0].id);
+    return true;
+  };
   const tap = (e) => {
+    if ((onSpotTap || onNickTap) && tapLabel(e)) return;
     if (!onTap) return;
     const box = ref.current.getBoundingClientRect();
     const s = scaleRef.current;
@@ -179,6 +199,8 @@ export function EdgesCard({ edges, maxWidth = 360, marks = true, suggestions = f
       const [x, y] = at(key, to); ctx.lineTo(x, y);
       ctx.stroke();
     };
+    const labels = [];
+    labelsRef.current = labels;
     drawCanvas(ref.current, w, h, (ctx) => {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(src, 0, 0, w, h);
@@ -201,6 +223,7 @@ export function EdgesCard({ edges, maxWidth = 360, marks = true, suggestions = f
         const lx = (p.x + p.nx * inset + margin) * s, ly = (p.y + p.ny * inset + margin) * s;
         ctx.fillStyle = skip.has(sp.id) ? GREY : RED;
         ctx.beginPath(); ctx.arc(lx, ly, 8, 0, Math.PI * 2); ctx.fill();
+        labels.push({ x: lx, y: ly, id: sp.id, nick: false });
         ctx.fillStyle = '#fff';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(String(n + 1), lx, ly + 0.5);
@@ -216,7 +239,9 @@ export function EdgesCard({ edges, maxWidth = 360, marks = true, suggestions = f
         ctx.setLineDash([]);
         const p = geo.point(nk.track, Math.round((nk.from + nk.to) / 2));
         const inset = Math.max(3 * scan.ppm, 12 / s);
-        label(ctx, (p.x + p.nx * inset + margin) * s, (p.y + p.ny * inset + margin) * s, `N${n + 1}`, BLUE, yes);
+        const nx = (p.x + p.nx * inset + margin) * s, ny = (p.y + p.ny * inset + margin) * s;
+        label(ctx, nx, ny, `N${n + 1}`, BLUE, yes);
+        labels.push({ x: nx, y: ny, id: nk.id, nick: true });
       });
       for (const m of userMarks) {
         const kind = MARK_KINDS.find(k => k.id === m.kind);
@@ -227,7 +252,7 @@ export function EdgesCard({ edges, maxWidth = 360, marks = true, suggestions = f
   return (
     <div ref={wrapRef}>
       <canvas ref={ref} onClick={tap}
-        style={{ display: 'block', margin: '0 auto', borderRadius: 6, cursor: onTap ? 'crosshair' : undefined, touchAction: 'manipulation' }} />
+        style={{ display: 'block', margin: '0 auto', borderRadius: 6, cursor: onTap ? 'crosshair' : (onSpotTap || onNickTap) ? 'pointer' : undefined, touchAction: 'manipulation' }} />
     </div>
   );
 }
