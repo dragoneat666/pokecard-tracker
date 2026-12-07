@@ -142,6 +142,7 @@ function About({ card, variant }) {
     ['Released', card.release_date && new Date(card.release_date).toLocaleDateString(undefined, { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' })],
     ['Series', card.series],
     ['Also made as', variant],
+    ['Made as', card.reverse_only && 'Reverse holo only'],
     ['Notes', card.notes && (card.notes_url
       ? <a href={card.notes_url} target="_blank" rel="noopener noreferrer">{card.notes}</a>
       : card.notes)],
@@ -238,9 +239,10 @@ function Owned({ card, variant, change, showToast }) {
     <div style={{ display: 'grid', gap: 'var(--space-3)', borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
       <h2 style={h2}>Your copies</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '10px 16px', alignItems: 'center', fontSize: '0.9rem' }}>
-        <span style={{ color: 'var(--text-muted)' }}>Regular</span>
+        <span style={{ color: 'var(--text-muted)' }}>{card.reverse_only ? 'Reverse holo' : 'Regular'}</span>
         <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Checkbox checked={card.owned >= 1} onClick={() => setOwned(card.owned === 0 ? 1 : 0)} title="Own 1 copy" />
+          <Checkbox checked={card.owned >= 1} onClick={() => setOwned(card.owned === 0 ? 1 : 0)} title="Own 1 copy"
+            color={card.reverse_only ? 'var(--rarity-holo)' : undefined} />
           {collector && <Checkbox checked={card.owned >= 2} onClick={() => setOwned(card.owned < 2 ? 2 : 1)} title="Own 2nd copy" dim={card.owned < 1} />}
           <span>{card.owned ? `You own ${card.owned}` : "You don't have it"}</span>
           {card.owned > 0 && price && <span style={{ color: 'var(--success)' }}>worth {formatPrice(parseFloat(price) * card.owned)}</span>}

@@ -19,6 +19,10 @@
 // The card's name opens its card page (pages/CardPage.jsx), which reuses the
 // checkbox, graded slot and type pill below.
 //
+// A reverse-holo-only card (cards.reverse_only: TCGplayer lists it only as a
+// reverse holo) shows its boxes and price in the Reverse Holo columns, with
+// dashes under Regular. The boxes are still `owned`, so nothing ticked moves.
+//
 // compact (phones): only what fits across a phone without scrolling sideways:
 // the number above the name, a short rarity, the boxes and the two prices.
 // Type shows as the row colour; storage, condition and grading are changed
@@ -28,6 +32,7 @@ import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { isCollectorRarity, rarityMeta, shortRarity, formatPrice } from '../rarity.js';
 import HoverPreview from './HoverPreview.jsx';
+import { showsAsReverseOnly } from '../utils/cardFilters.js';
 
 const GRADE_OPTIONS = [
   '10', '9.5', '9', '8.5', '8', '7.5', '7', '6.5', '6', '5.5',
@@ -77,6 +82,24 @@ const CardRow = memo(function CardRow({
   const revTotal = (card.reverse_is_graded ? card.reverse_graded_price : card.reverse_holo_price) && card.reverse_owned >= 1
     ? parseFloat(card.reverse_is_graded ? card.reverse_graded_price : card.reverse_holo_price) * card.reverse_owned
     : null;
+
+  // Reverse holo only: the card's own boxes and price go under Reverse Holo
+  const reverseOnly = showVariantCol && showsAsReverseOnly(card, variantType);
+  const dash = <span style={{ color: 'var(--text-muted)' }}>—</span>;
+  const ownBoxes = (gap, size) => (
+    <div style={{ display: 'flex', gap, alignItems: 'center', flexWrap: compact ? 'wrap' : undefined }}>
+      <Checkbox checked={card.owned >= 1} onClick={handleBox1Click} size={size}
+        title={reverseOnly ? 'Own it (made only as a reverse holo)' : 'Own 1 copy'}
+        color={reverseOnly ? 'var(--rarity-holo)' : undefined} />
+      {collector && (
+        <Checkbox checked={card.owned >= 2} onClick={handleBox2Click} title="Own 2nd copy" dim={card.owned < 1} size={size}
+          color={reverseOnly ? 'var(--rarity-holo)' : undefined} />
+      )}
+      {(card.owned >= 2 || card.regular_estimate != null) && (
+        <GradingLink card={card} toSell={card.owned >= 2 && card.regular_to_sell} estimate={card.regular_estimate} />
+      )}
+    </div>
+  );
 
   const typeColor = getTypeColor(card);
   const rowBg = hovered
@@ -135,21 +158,13 @@ const CardRow = memo(function CardRow({
 
         {/* Own checkboxes */}
         <td style={tdCompact}>
-          <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Checkbox checked={card.owned >= 1} onClick={handleBox1Click} title="Own 1 copy" size={22} />
-            {collector && (
-              <Checkbox checked={card.owned >= 2} onClick={handleBox2Click} title="Own 2nd copy" dim={card.owned < 1} size={22} />
-            )}
-            {(card.owned >= 2 || card.regular_estimate != null) && (
-              <GradingLink card={card} toSell={card.owned >= 2 && card.regular_to_sell} estimate={card.regular_estimate} />
-            )}
-          </div>
+          {reverseOnly ? dash : ownBoxes(5, 22)}
         </td>
 
         {/* Reverse holo / First edition checkbox */}
         {showVariantCol && (
           <td style={tdCompact}>
-            {hasVariant ? (
+            {reverseOnly ? ownBoxes(5, 22) : hasVariant ? (
               <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Checkbox checked={card.reverse_owned >= 1} onClick={handleReverseClick} size={22}
                   title={variantType === 'first_edition' ? 'Own first edition' : 'Own reverse holo'} color="var(--rarity-holo)" />
@@ -165,11 +180,14 @@ const CardRow = memo(function CardRow({
 
         {/* Prices (the graded price for a graded slot) */}
         <td style={{ ...tdCompact, paddingRight: showVariantCol ? 4 : 8, textAlign: 'right', fontFamily: 'var(--font-display)', whiteSpace: 'nowrap' }}>
-          <span style={{ color: regularPrice ? 'var(--text-primary)' : 'var(--text-muted)' }}>{formatPrice(regularPrice)}</span>
+          {reverseOnly ? dash
+            : <span style={{ color: regularPrice ? 'var(--text-primary)' : 'var(--text-muted)' }}>{formatPrice(regularPrice)}</span>}
         </td>
         {showVariantCol && (
           <td style={{ ...tdCompact, paddingRight: 8, textAlign: 'right', fontFamily: 'var(--font-display)', whiteSpace: 'nowrap' }}>
-            <span style={{ color: reversePrice ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>{formatPrice(reversePrice)}</span>
+            {reverseOnly
+              ? <span style={{ color: regularPrice ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>{formatPrice(regularPrice)}</span>
+              : <span style={{ color: reversePrice ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>{formatPrice(reversePrice)}</span>}
           </td>
         )}
       </tr>
@@ -220,26 +238,13 @@ const CardRow = memo(function CardRow({
 
         {/* Own checkboxes */}
         <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <Checkbox checked={card.owned >= 1} onClick={handleBox1Click} title="Own 1 copy" />
-            {collector && (
-              <Checkbox
-                checked={card.owned >= 2}
-                onClick={handleBox2Click}
-                title="Own 2nd copy"
-                dim={card.owned < 1}
-              />
-            )}
-            {(card.owned >= 2 || card.regular_estimate != null) && (
-              <GradingLink card={card} toSell={card.owned >= 2 && card.regular_to_sell} estimate={card.regular_estimate} />
-            )}
-          </div>
+          {reverseOnly ? dash : ownBoxes(6)}
         </td>
 
         {/* Reverse holo / First edition checkbox */}
         {showVariantCol && (
-          <td style={tdStyle}>
-            {(variantType === 'first_edition' ? card.has_first_edition : card.has_reverse_holo) ? (
+          <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
+            {reverseOnly ? ownBoxes(6) : (variantType === 'first_edition' ? card.has_first_edition : card.has_reverse_holo) ? (
               <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
               <Checkbox
                 checked={card.reverse_owned >= 1}
@@ -303,31 +308,41 @@ const CardRow = memo(function CardRow({
 
         {/* Market price (or graded price if the Regular slot is graded) */}
         <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'var(--font-display)' }}>
+          {reverseOnly ? dash : (
           <span style={{ color: (card.is_graded ? card.graded_price : card.market_price) ? 'var(--text-primary)' : 'var(--text-muted)' }}>
             {formatPrice(card.is_graded ? card.graded_price : card.market_price)}
           </span>
+          )}
         </td>
 
         {/* Total value (price × owned) */}
         <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'var(--font-display)' }}>
+          {reverseOnly ? dash : (
           <span style={{ color: totalValue ? 'var(--success)' : 'var(--text-muted)' }}>
             {formatPrice(totalValue)}
           </span>
+          )}
         </td>
 
         {showVariantCol && (
           <>
             {/* Reverse holo / 1st edition price (or graded price if that slot is graded) */}
             <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'var(--font-display)' }}>
+              {reverseOnly ? (
+                <span style={{ color: (card.is_graded ? card.graded_price : card.market_price) ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>
+                  {formatPrice(card.is_graded ? card.graded_price : card.market_price)}
+                </span>
+              ) : (
               <span style={{ color: (card.reverse_is_graded ? card.reverse_graded_price : card.reverse_holo_price) ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>
                 {formatPrice(card.reverse_is_graded ? card.reverse_graded_price : card.reverse_holo_price)}
               </span>
+              )}
             </td>
 
             {/* Reverse holo / 1st edition total */}
             <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'var(--font-display)' }}>
-              <span style={{ color: revTotal ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>
-                {formatPrice(revTotal)}
+              <span style={{ color: (reverseOnly ? totalValue : revTotal) ? 'var(--rarity-holo)' : 'var(--text-muted)' }}>
+                {formatPrice(reverseOnly ? totalValue : revTotal)}
               </span>
             </td>
           </>

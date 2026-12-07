@@ -223,13 +223,16 @@ router.post('/:id/import-alternate', async (req, res, next) => {
     const { rows: newCardRows } = await query(`
       INSERT INTO cards (
         set_id, card_number, name, pokemon_type, rarity,
-        has_reverse_holo, has_first_edition, image_url, stage, is_alternate
+        has_reverse_holo, has_first_edition, image_url, stage, is_alternate,
+        reverse_only, price_product_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $11)
       RETURNING *
     `, [
       id, finalCardNumber, source.name, source.pokemon_type, source.rarity,
       source.has_reverse_holo, source.has_first_edition, source.image_url, source.stage,
+      // The copy keeps getting the source's TCGplayer price (jobs/priceSync.js)
+      source.reverse_only, source.tcgtracking_id ?? source.price_product_id ?? null,
     ]);
     const newCard = newCardRows[0];
 
@@ -274,7 +277,7 @@ router.get('/:id', async (req, res, next) => {
       SELECT
         c.id, c.card_number, c.name, c.pokemon_type, c.rarity,
         c.storage, c.condition, c.stage, c.owned, c.has_extra,
-        c.has_reverse_holo, c.has_first_edition, c.image_url, c.tcgtracking_id,
+        c.has_reverse_holo, c.has_first_edition, c.image_url, c.tcgtracking_id, c.reverse_only,
         c.is_graded, c.grading_company, c.grade, c.graded_price,
         COALESCE(rh.owned, 0) AS reverse_owned,
         rh.is_graded AS reverse_is_graded, rh.grading_company AS reverse_grading_company,
@@ -309,7 +312,7 @@ router.get('/:id', async (req, res, next) => {
       SELECT
         c.id, c.card_number, c.name, c.pokemon_type, c.rarity,
         c.storage, c.condition, c.stage, c.owned, c.has_extra,
-        c.has_reverse_holo, c.has_first_edition, c.image_url, c.tcgtracking_id,
+        c.has_reverse_holo, c.has_first_edition, c.image_url, c.tcgtracking_id, c.reverse_only,
         c.notes, c.notes_url,
         c.is_graded, c.grading_company, c.grade, c.graded_price,
         COALESCE(rh.owned, 0) AS reverse_owned,
@@ -354,7 +357,7 @@ router.get('/:id', async (req, res, next) => {
           SELECT
             c.id, c.card_number, c.name, c.pokemon_type, c.rarity,
             c.storage, c.condition, c.stage, c.owned, c.has_extra,
-            c.has_reverse_holo, c.has_first_edition, c.image_url, c.tcgtracking_id,
+            c.has_reverse_holo, c.has_first_edition, c.image_url, c.tcgtracking_id, c.reverse_only,
             c.is_graded, c.grading_company, c.grade, c.graded_price,
             COALESCE(rh.owned, 0) AS reverse_owned,
             rh.is_graded AS reverse_is_graded, rh.grading_company AS reverse_grading_company,

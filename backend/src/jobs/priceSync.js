@@ -282,7 +282,7 @@ export async function importSetCards(tcgSetId) {
         name             = EXCLUDED.name,
         pokemon_type     = CASE WHEN cards.type_manual THEN cards.pokemon_type ELSE EXCLUDED.pokemon_type END,
         rarity           = EXCLUDED.rarity,
-        has_reverse_holo = EXCLUDED.has_reverse_holo,
+        has_reverse_holo = CASE WHEN cards.reverse_only THEN NULL ELSE EXCLUDED.has_reverse_holo END,
         has_first_edition = EXCLUDED.has_first_edition,
         image_url        = EXCLUDED.image_url,
         stage            = EXCLUDED.stage,
@@ -386,20 +386,6 @@ export async function refreshPricesForSet(setId) {
 
   console.log(`💰 Refreshing prices for: ${setName}`);
 
-  // Get all cards in this set that have a tcgtracking_id
-  const { rows: cards } = await query(`
-    SELECT id, tcgtracking_id, name
-    FROM cards
-    WHERE set_id = $1 AND tcgtracking_id IS NOT NULL
-  `, [setId]);
-
-  // A set can hold only sealed product (My First Battle: TCGplayer lists its
-  // cards without numbers, so none are imported) — still fetch the pricing
-  // so the sealed sync below runs.
-  if (cards.length === 0) {
-    console.log(`   No TCGTracking-linked cards in set ${setId} — syncing sealed product only`);
-  }
-
   // Fetch all prices for the set in one call (plus one per source set)
   const prices = {};
   if (tcg_id) {
@@ -411,9 +397,66 @@ export async function refreshPricesForSet(setId) {
     Object.assign(prices, sourceData.prices || {});
   }
 
+  // The cards to price, each with the TCGplayer product its price is under:
+  // this set's own cards (tcgtracking_id), plus cards anywhere that were
+  // copied from one of this pricing list's products (price_product_id, set by
+  // Set Tools -> Import Card). variant_type is the card's own set's.
+  const productIds = Object.keys(prices).map(Number).filter(Number.isInteger);
+  const { rows: cards } = await query(`
+    SELECT c.id, c.name, c.tcgtracking_id AS product_id, c.reverse_only, c.has_reverse_holo, s.variant_type
+    FROM cards c JOIN sets s ON s.id = c.set_id
+    WHERE c.set_id = $1 AND c.tcgtracking_id IS NOT NULL
+    UNION ALL
+    SELECT c.id, c.name, c.price_product_id, c.reverse_only, c.has_reverse_holo, s.variant_type
+    FROM cards c JOIN sets s ON s.id = c.set_id
+    WHERE c.tcgtracking_id IS NULL AND c.price_product_id = ANY($2::int[])
+  `, [setId, productIds]);
+
+  // A set can hold only sealed product (My First Battle: TCGplayer lists its
+  // cards without numbers, so none are imported) — still fetch the pricing
+  // so the sealed sync below runs.
+  if (cards.length === 0) {
+    console.log(`   No TCGTracking-linked cards in set ${setId} — syncing sealed product only`);
+  }
+
+  // Reverse-only cards: TCGplayer lists them only as a reverse holo (a
+  // "Reverse Holofoil" price and no regular one): Ascended Heroes' Poke Ball
+  // pattern cards, the 30th Celebration deck reverse holos, ... They get one
+  // box, under Reverse Holo, that is still `owned`, and their price is stored
+  // as the market price so it counts in the set's value. has_reverse_holo is
+  // cleared so the master set doesn't count them twice. A card you've ticked a
+  // separate reverse holo for is left alone, so no tick ever disappears; one
+  // that gets a regular price again goes back to normal.
+  const REGULAR_PRICE_KEYS = ['Normal', 'Holofoil', '1st Edition Holofoil', 'Unlimited Holofoil', '1st Edition', 'Unlimited'];
+  const tcgOf = card => prices[String(card.product_id)]?.tcg || null;
+  const listedReverseOnly = card => {
+    const tcg = tcgOf(card);
+    return !!tcg && card.variant_type !== 'first_edition'
+      && !!tcg['Reverse Holofoil'] && !REGULAR_PRICE_KEYS.some(k => tcg[k]);
+  };
+  const toReverseOnly = cards.filter(c => listedReverseOnly(c)).map(c => c.id);
+  const toNormal = cards.filter(c => c.reverse_only && tcgOf(c) && !listedReverseOnly(c)).map(c => c.id);
+  if (toReverseOnly.length > 0) {
+    const { rows: marked } = await query(`
+      UPDATE cards SET reverse_only = true, has_reverse_holo = NULL
+      WHERE id = ANY($1::int[]) AND (NOT reverse_only OR has_reverse_holo IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM reverse_holos rh WHERE rh.card_id = cards.id AND rh.owned > 0)
+      RETURNING id
+    `, [toReverseOnly]);
+    if (marked.length > 0) console.log(`   🔂 ${marked.length} cards are reverse holo only`);
+  }
+  if (toNormal.length > 0) {
+    await query('UPDATE cards SET reverse_only = false WHERE id = ANY($1::int[])', [toNormal]);
+    console.log(`   ${toNormal.length} cards are no longer reverse holo only`);
+  }
+  const { rows: flagRows } = await query(
+    'SELECT id FROM cards WHERE id = ANY($1::int[]) AND reverse_only', [cards.map(c => c.id)]
+  );
+  const reverseOnlyNow = new Set(flagRows.map(r => r.id));
+
   let updated = 0;
   for (const card of cards) {
-    const cardPrices = prices[String(card.tcgtracking_id)]?.tcg || {};
+    const cardPrices = tcgOf(card) || {};
 
     const normalPrices            = cardPrices['Normal']                || {};
     const holofoilPrices          = cardPrices['Holofoil']              || {};
@@ -423,15 +466,22 @@ export async function refreshPricesForSet(setId) {
     const firstEditionPrices      = cardPrices['1st Edition']           || {};
     const unlimitedPrices         = cardPrices['Unlimited']             || {};
 
-    const marketPrice      = normalPrices.market          || holofoilPrices.market         || unlimitedHoloPrices.market  || unlimitedPrices.market   || null;
-    const lowPrice         = normalPrices.low             || holofoilPrices.low            || unlimitedHoloPrices.low     || unlimitedPrices.low      || null;
-    const isFirstEdition = variant_type === 'first_edition';
-    const reverseHoloPrice = isFirstEdition
+    let marketPrice        = normalPrices.market          || holofoilPrices.market         || unlimitedHoloPrices.market  || unlimitedPrices.market   || null;
+    let lowPrice           = normalPrices.low             || holofoilPrices.low            || unlimitedHoloPrices.low     || unlimitedPrices.low      || null;
+    const isFirstEdition = card.variant_type === 'first_edition';
+    let reverseHoloPrice = isFirstEdition
       ? (firstEditionHoloPrices.market || firstEditionPrices.market || null)
       : (reverseHoloPrices.market || null);
     const holofoilPrice = isFirstEdition
       ? null
       : (firstEditionHoloPrices.market || firstEditionPrices.market || null);
+
+    // A reverse-only card's one price is its price
+    if (reverseOnlyNow.has(card.id) && !marketPrice) {
+      marketPrice = reverseHoloPrices.market || null;
+      lowPrice = reverseHoloPrices.low || null;
+      reverseHoloPrice = null;
+    }
 
     if (!marketPrice && !reverseHoloPrice) continue;
 
@@ -452,15 +502,16 @@ export async function refreshPricesForSet(setId) {
   // checkbox. A TCGplayer "Reverse Holofoil" price means the card has one (on
   // Destined Rivals the two agree card for card). Only blanks are filled — a yes
   // or no from CardTrader is never changed. 1st edition sets show a 1st Edition
-  // checkbox instead (has_first_edition), so they're left out.
-  if (variant_type !== 'first_edition') {
+  // checkbox instead (has_first_edition), so they're left out, and so are
+  // reverse-only cards (their one box is the reverse holo).
+  {
     const reverseIds = cards
-      .filter(card => prices[String(card.tcgtracking_id)]?.tcg?.['Reverse Holofoil'])
+      .filter(card => card.variant_type !== 'first_edition' && !reverseOnlyNow.has(card.id) && tcgOf(card)?.['Reverse Holofoil'])
       .map(card => card.id);
     if (reverseIds.length > 0) {
       const { rowCount } = await query(`
         UPDATE cards SET has_reverse_holo = true
-        WHERE id = ANY($1::int[]) AND has_reverse_holo IS NULL
+        WHERE id = ANY($1::int[]) AND has_reverse_holo IS NULL AND NOT reverse_only
       `, [reverseIds]);
       if (rowCount > 0) console.log(`   🔁 Marked ${rowCount} cards as having a reverse holo (from their TCGplayer price)`);
     }

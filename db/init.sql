@@ -78,6 +78,12 @@ CREATE TABLE cards (
   -- The TCGTracking set this card is priced from, when it isn't the card's
   -- own set (an unnumbered energy moved into an energies set).
   source_tcg_id      TEXT,
+  -- TCGplayer lists it only as a reverse holo (no regular price): its one box
+  -- shows under Reverse Holo but is still `owned`; set by the price refresh.
+  reverse_only       BOOLEAN NOT NULL DEFAULT false,
+  -- For a card copied in from another set (Set Tools -> Import Card): the
+  -- TCGplayer product it keeps getting its price from.
+  price_product_id   INTEGER,
 
   condition     TEXT NOT NULL DEFAULT 'Near Mint'
                 CHECK (condition IN ('Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged')),
@@ -119,6 +125,7 @@ CREATE UNIQUE INDEX idx_cards_tcgtracking_id ON cards(tcgtracking_id) WHERE tcgt
 -- Card Browser's Illustrator filter
 CREATE INDEX idx_cards_illustrator ON cards(illustrator);
 CREATE UNIQUE INDEX idx_sets_energy_series ON sets(energy_series) WHERE energy_series IS NOT NULL;
+CREATE INDEX idx_cards_price_product_id ON cards(price_product_id) WHERE price_product_id IS NOT NULL;
 
 -- ─── REVERSE HOLOS ───────────────────────────────────────────────────────────
 -- Reverse holo is a parallel version of most cards in a set.
