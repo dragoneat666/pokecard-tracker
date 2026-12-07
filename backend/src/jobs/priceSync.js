@@ -25,6 +25,7 @@ import { downloadAndLocalizeImage } from '../utils/imageDownload.js';
 import { getGradedPricesByTcgPlayerId } from '../utils/gradedPricing.js';
 import { tcgtrackingFetch } from '../utils/tcgtracking.js';
 import { readCardDetails, applyTcgdexIllustrators } from '../utils/cardDetails.js';
+import { placeEnergiesFromImport } from '../utils/energySets.js';
 
 const POKEWALLET_BASE  = 'https://api.pokewallet.io';
 const API_KEY = process.env.TCG_API_KEY;
@@ -309,6 +310,14 @@ export async function importSetCards(tcgSetId) {
 
   console.log(`   ✅ Inserted/updated ${inserted} cards (${skipped} skipped) for ${set.name}`);
 
+  // Basic energies TCGplayer lists without a number go to the series'
+  // energies set, when there is one (utils/energySets.js). Non-fatal.
+  try {
+    await placeEnergiesFromImport(set.series, String(tcgSetId), tcgData.products || []);
+  } catch (err) {
+    console.error(`   Unnumbered energies failed for ${set.name} (non-fatal): ${err.message}`);
+  }
+
   // ── Step 5: Illustrators from TCGdex (they win over TCGTracking's) ────────
   // In the background like the price refresh; a failure only leaves
   // TCGTracking's names (or blanks) until the next reimport / fill-in.
@@ -360,13 +369,21 @@ export async function refreshPricesForSet(setId) {
   const { rows: setRows } = await query(
     'SELECT tcg_id, name, variant_type FROM sets WHERE id = $1', [setId]
   );
+  if (!setRows[0]) return;
+  const { tcg_id, name: setName, variant_type } = setRows[0];
 
-  if (!setRows[0]?.tcg_id) {
+  // Cards priced from another set's list: the energies in an energies set
+  // (utils/energySets.js) come from the sets TCGplayer lists them in.
+  const { rows: sourceRows } = await query(`
+    SELECT DISTINCT source_tcg_id FROM cards
+    WHERE set_id = $1 AND source_tcg_id IS NOT NULL AND source_tcg_id IS DISTINCT FROM $2
+  `, [setId, tcg_id]);
+
+  if (!tcg_id && sourceRows.length === 0) {
     console.log(`   Set ${setId} has no tcg_id, skipping price refresh`);
     return;
   }
 
-  const { tcg_id, name: setName, variant_type } = setRows[0];
   console.log(`💰 Refreshing prices for: ${setName}`);
 
   // Get all cards in this set that have a tcgtracking_id
@@ -383,9 +400,16 @@ export async function refreshPricesForSet(setId) {
     console.log(`   No TCGTracking-linked cards in set ${setId} — syncing sealed product only`);
   }
 
-  // Fetch all prices for the set in one call
-  const priceData = await tcgtrackingFetch(`/sets/${tcg_id}/pricing`);
-  const prices = priceData.prices || {};
+  // Fetch all prices for the set in one call (plus one per source set)
+  const prices = {};
+  if (tcg_id) {
+    const priceData = await tcgtrackingFetch(`/sets/${tcg_id}/pricing`);
+    Object.assign(prices, priceData.prices || {});
+  }
+  for (const { source_tcg_id } of sourceRows) {
+    const sourceData = await tcgtrackingFetch(`/sets/${source_tcg_id}/pricing`);
+    Object.assign(prices, sourceData.prices || {});
+  }
 
   let updated = 0;
   for (const card of cards) {
@@ -445,7 +469,7 @@ export async function refreshPricesForSet(setId) {
   // Sealed product rides along on the same pricing response. Non-fatal so a
   // sealed hiccup never blocks the graded pass below.
   try {
-    await syncSealedProducts(setId, tcg_id, prices);
+    if (tcg_id) await syncSealedProducts(setId, tcg_id, prices);
   } catch (err) {
     console.error(`   Sealed sync failed for ${setName} (non-fatal): ${err.message}`);
   }
@@ -506,9 +530,12 @@ export function startPriceSync() {
   cron.schedule('0 3 * * *', async () => {
     console.log('🕐 Scheduled price sync starting...');
 
-    const { rows: sets } = await query(
-      'SELECT id, name FROM sets WHERE tcg_id IS NOT NULL'
-    );
+    // Plus sets whose cards are priced from other sets (energies sets)
+    const { rows: sets } = await query(`
+      SELECT id, name FROM sets
+      WHERE tcg_id IS NOT NULL
+         OR id IN (SELECT set_id FROM cards WHERE source_tcg_id IS NOT NULL)
+    `);
 
     console.log(`   Refreshing prices for ${sets.length} sets`);
 

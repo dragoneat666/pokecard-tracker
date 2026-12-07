@@ -2,7 +2,9 @@
 //
 // Two tabs:
 //   1. Search TCG API — search, select multiple, bulk import with progress
-//   2. Manual — fill in name/series/total yourself
+//   2. Manual — fill in name/series/total yourself, or make an energies set
+//      (like SVE): it collects the basic energies TCGplayer lists without a
+//      number from every set in a series (backend utils/energySets.js)
 
 import { useState, useEffect } from 'react';
 import { api } from '../api.js';
@@ -25,8 +27,11 @@ export default function AddSetModal({ onClose, onAdded }) {
   const [bulkProgress, setBulkProgress] = useState(null);
 
   // Manual form state
-  const [manual, setManual] = useState({ name: '', series: '', total_cards: '' });
+  const [manual, setManual] = useState({ name: '', series: '', total_cards: '', energy_series: '' });
   const [saving, setSaving] = useState(false);
+  // Series you have sets in (for an energies set), and the ones that already have one
+  const [seriesList, setSeriesList] = useState([]);
+  const [energySeriesTaken, setEnergySeriesTaken] = useState(new Set());
 
   // ── Fetch already-imported set IDs on mount ───────────────────────────────
   // We load all sets from the API and pull out their tcg_id values.
@@ -34,6 +39,8 @@ export default function AddSetModal({ onClose, onAdded }) {
   useEffect(() => {
     api.sets.list().then(sets => {
       setImportedIds(new Set(sets.map(s => s.tcg_id).filter(Boolean)));
+      setSeriesList([...new Set(sets.filter(s => s.series && !s.energy_series).map(s => s.series))].sort());
+      setEnergySeriesTaken(new Set(sets.map(s => s.energy_series).filter(Boolean)));
     }).catch(() => {}); // non-fatal — badge just won't show
   }, []);
 
@@ -133,6 +140,7 @@ export default function AddSetModal({ onClose, onAdded }) {
         name: manual.name,
         series: manual.series || null,
         total_cards: manual.total_cards ? parseInt(manual.total_cards) : null,
+        energy_series: manual.energy_series || null,
       });
       onAdded();
     } catch (err) {
@@ -333,19 +341,55 @@ export default function AddSetModal({ onClose, onAdded }) {
                 <div style={{ color: 'var(--danger)', fontSize: '0.875rem' }}>{error}</div>
               )}
               <label>
+                <div style={labelStyle}>Kind of set</div>
+                <select
+                  className="input"
+                  value={manual.energy_series}
+                  onChange={e => {
+                    const energySeries = e.target.value;
+                    setManual(m => ({
+                      ...m,
+                      energy_series: energySeries,
+                      series: energySeries || m.series,
+                      // Suggest a name, unless you've typed your own
+                      name: energySeries && (!m.name || m.name.endsWith(' Energies')) ? `${energySeries} Energies` : m.name,
+                    }));
+                  }}
+                >
+                  <option value="">A normal set (add cards yourself)</option>
+                  {seriesList.map(series => (
+                    <option key={series} value={series} disabled={energySeriesTaken.has(series)}>
+                      Energies set for {series}{energySeriesTaken.has(series) ? ' (already made)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {manual.energy_series && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 6 }}>
+                    Like SVE: brings in the basic energies TCGplayer lists without a number from every
+                    {' '}{manual.energy_series} set (they move here from those sets), numbered 1, 2, 3…
+                    in release order, with prices kept up to date. Looking through the sets takes up to
+                    half a minute.
+                  </div>
+                )}
+              </label>
+              <label>
                 <div style={labelStyle}>Set Name *</div>
                 <input className="input" value={manual.name} onChange={e => setManual(m => ({ ...m, name: e.target.value }))} autoFocus required />
               </label>
-              <label>
-                <div style={labelStyle}>Series</div>
-                <input className="input" placeholder="e.g. Scarlet & Violet" value={manual.series} onChange={e => setManual(m => ({ ...m, series: e.target.value }))} />
-              </label>
-              <label>
-                <div style={labelStyle}>Total Cards in Set</div>
-                <input className="input" type="number" min="1" value={manual.total_cards} onChange={e => setManual(m => ({ ...m, total_cards: e.target.value }))} />
-              </label>
+              {!manual.energy_series && (
+                <>
+                  <label>
+                    <div style={labelStyle}>Series</div>
+                    <input className="input" placeholder="e.g. Scarlet & Violet" value={manual.series} onChange={e => setManual(m => ({ ...m, series: e.target.value }))} />
+                  </label>
+                  <label>
+                    <div style={labelStyle}>Total Cards in Set</div>
+                    <input className="input" type="number" min="1" value={manual.total_cards} onChange={e => setManual(m => ({ ...m, total_cards: e.target.value }))} />
+                  </label>
+                </>
+              )}
               <button className="btn btn-primary" disabled={saving}>
-                {saving ? 'Creating…' : 'Create Set'}
+                {saving ? (manual.energy_series ? 'Looking for energies…' : 'Creating…') : 'Create Set'}
               </button>
             </form>
           )}

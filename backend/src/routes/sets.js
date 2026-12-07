@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { query } from '../db.js';
 import { searchSets, importSetCards } from '../jobs/priceSync.js';
 import { downloadAndLocalizeImage } from '../utils/imageDownload.js';
+import { fillEnergySet } from '../utils/energySets.js';
 
 const router = Router();
 
@@ -16,7 +17,10 @@ router.get('/', async (_req, res, next) => {
         cards_owned, cards_in_db, regular_cards, secret_cards, reverse_holo_count,
         master_total, master_owned, completion_pct, total_value, reverse_holo_value,
         sealed_value, pinned_at,
-        (total_value + reverse_holo_value + sealed_value) AS grand_total_value
+        (total_value + reverse_holo_value + sealed_value) AS grand_total_value,
+        -- not in the cache view: read straight from sets
+        (SELECT x.tcg_id FROM sets x WHERE x.id = set_summary_cache.id) AS tcg_id,
+        (SELECT x.energy_series FROM sets x WHERE x.id = set_summary_cache.id) AS energy_series
       FROM set_summary_cache
       ORDER BY release_date DESC NULLS LAST
     `);
@@ -417,6 +421,9 @@ router.post('/search-tcg', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   try {
     const { tcg_id, name, series, total_cards, release_date, logo_url, set_code, language, set_type } = req.body;
+    // An energies set collects the series' unnumbered basic energies
+    // (utils/energySets.js); its series is the one it collects for.
+    const energySeries = req.body.energy_series ? String(req.body.energy_series).trim() : null;
 
     if (tcg_id) {
       const newSet = await importSetCards(tcg_id);
@@ -427,14 +434,39 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ error: 'name is required for manual sets' });
     }
 
+    if (energySeries) {
+      const { rows: taken } = await query('SELECT name FROM sets WHERE energy_series = $1', [energySeries]);
+      if (taken[0]) {
+        return res.status(409).json({ error: `"${taken[0].name}" is already the energies set for ${energySeries}` });
+      }
+    }
+
     const { rows } = await query(`
-      INSERT INTO sets (name, series, total_cards, release_date, logo_url, set_code, language, set_type)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      INSERT INTO sets (name, series, total_cards, release_date, logo_url, set_code, language, set_type, energy_series)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *
-    `, [name, series, total_cards || null, release_date || null, logo_url || null, set_code || null, language || null, set_type || 'Main']);
+    `, [name, energySeries || series || null, total_cards || null, release_date || null, logo_url || null, set_code || null, language || null, set_type || 'Main', energySeries]);
+
+    if (energySeries) {
+      const energies = await fillEnergySet(rows[0].id);
+      const { rows: updated } = await query('SELECT * FROM sets WHERE id = $1', [rows[0].id]);
+      return res.status(201).json({ ...updated[0], energies });
+    }
 
     res.status(201).json(rows[0]);
   } catch (err) {
+    next(err);
+  }
+});
+
+// ─── POST /api/sets/:id/fill-energies ─────────────────────────────────────────
+// For an energies set: looks through the series' sets again for unnumbered
+// basic energies and brings in any new ones (utils/energySets.js).
+router.post('/:id/fill-energies', async (req, res, next) => {
+  try {
+    res.json(await fillEnergySet(req.params.id));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
     next(err);
   }
 });

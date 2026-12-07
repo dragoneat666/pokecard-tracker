@@ -31,6 +31,11 @@ CREATE TABLE sets (
   -- longest ago sinks lowest.
   pinned_at     TIMESTAMPTZ,
 
+  -- An energies set (like SVE, but made by you): the series whose basic
+  -- energies TCGplayer lists without a number. They're collected here
+  -- instead of in their own sets, see backend/src/utils/energySets.js.
+  energy_series TEXT,
+
   created_at    TIMESTAMPTZ DEFAULT NOW() -- Timestamp with timezone
 );
 
@@ -70,6 +75,9 @@ CREATE TABLE cards (
   -- overwritten by TCGTracking.
   illustrator        TEXT,
   illustrator_source TEXT,
+  -- The TCGTracking set this card is priced from, when it isn't the card's
+  -- own set (an unnumbered energy moved into an energies set).
+  source_tcg_id      TEXT,
 
   condition     TEXT NOT NULL DEFAULT 'Near Mint'
                 CHECK (condition IN ('Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged')),
@@ -110,6 +118,7 @@ CREATE UNIQUE INDEX idx_cards_tcgtracking_id ON cards(tcgtracking_id) WHERE tcgt
 
 -- Card Browser's Illustrator filter
 CREATE INDEX idx_cards_illustrator ON cards(illustrator);
+CREATE UNIQUE INDEX idx_sets_energy_series ON sets(energy_series) WHERE energy_series IS NOT NULL;
 
 -- ─── REVERSE HOLOS ───────────────────────────────────────────────────────────
 -- Reverse holo is a parallel version of most cards in a set.

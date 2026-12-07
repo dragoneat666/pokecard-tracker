@@ -20,8 +20,16 @@ export default function SetToolsModal({ set, onClose, onChanged }) {
       setReimporting(true);
       setReimportError(null);
       setReimportResult(null);
-      await api.sets.create({ tcg_id: set.tcg_id });
-      setReimportResult('Reimport complete!');
+      if (set.energy_series) {
+        // An energies set has no TCGplayer list of its own: look through its series again
+        const r = await api.sets.fillEnergies(set.id);
+        const where = r.from.map(f => `${f.cards} from ${f.set}`).join(', ');
+        setReimportResult(`${r.cards} energies (${where || 'none found'}), after looking through ${r.setsSearched} sets.`
+          + (r.failed.length ? ` Couldn't read: ${r.failed.join(', ')}.` : ''));
+      } else {
+        await api.sets.create({ tcg_id: set.tcg_id });
+        setReimportResult('Reimport complete!');
+      }
       onChanged();
     } catch (err) {
       setReimportError(err.message);
@@ -96,8 +104,12 @@ export default function SetToolsModal({ set, onClose, onChanged }) {
           {activeTab === 'Reimport Set' && (
             <div>
               <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: 'var(--space-4)' }}>
-                Re-fetches this set's card list and prices from TCGTracking and PokéWallet.
-                Existing manually-set values (logo, symbol, release date, series) are protected and won't be overwritten.
+                {set.energy_series
+                  ? <>This is the energies set for {set.energy_series}. Looks through every {set.energy_series} set
+                      again for basic energies TCGplayer lists without a number, brings in any new ones and numbers
+                      them in release order. Your boxes are kept. Takes up to half a minute.</>
+                  : <>Re-fetches this set's card list and prices from TCGTracking and PokéWallet.
+                      Existing manually-set values (logo, symbol, release date, series) are protected and won't be overwritten.</>}
               </p>
               {reimportError && (
                 <div style={{ color: 'var(--danger)', fontSize: '0.875rem', marginBottom: 'var(--space-3)' }}>
@@ -110,7 +122,9 @@ export default function SetToolsModal({ set, onClose, onChanged }) {
                 </div>
               )}
               <button className="btn btn-primary" onClick={handleReimport} disabled={reimporting}>
-                {reimporting ? 'Reimporting…' : '↻ Reimport Set'}
+                {set.energy_series
+                  ? (reimporting ? 'Looking for energies…' : '⚡ Look for energies again')
+                  : (reimporting ? 'Reimporting…' : '↻ Reimport Set')}
               </button>
 
               <div style={{ marginTop: 'var(--space-5)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>

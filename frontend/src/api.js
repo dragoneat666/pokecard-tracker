@@ -92,6 +92,7 @@ export const api = {
     quickSources: () => request('GET', '/sets/quick-sources'),
     searchOwnCards: (id, q) => request('GET', `/sets/${id}/search-own-cards?q=${encodeURIComponent(q)}`),
     searchQuickSources: (q) => request('GET', `/sets/search-quick-sources?q=${encodeURIComponent(q)}`),
+    fillEnergies: (id) => request('POST', `/sets/${id}/fill-energies`),
   },
 
   // ── Cards ──────────────────────────────────────────────────────────────────
