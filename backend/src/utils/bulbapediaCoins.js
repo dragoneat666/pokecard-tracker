@@ -7,7 +7,9 @@
 //
 // Coins have no names on the page, so one is made from the picture's file
 // name: "Wizards_Silver_Chansey_Coin.png" -> "Silver Chansey" (the first part
-// is a product code).
+// is a product code). A coin whose picture hasn't been uploaded yet still has
+// its planned file name in the broken picture's upload link
+// ("Special:Upload?wpDestFile=PBLBL_Gold_Tepig_Coin.png"), so that is used.
 //
 // extractCoins is pure (HTML in, data out) so it can be tested against a saved
 // page without touching the network or the database.
@@ -50,14 +52,31 @@ function fileOf(url) {
 
 const cellText = html => textOf(html.replace(/<br\s*\/?>/gi, ' / '));
 
+// The planned file name of a picture that isn't uploaded yet, from the broken
+// picture's link: "...Special:Upload?wpDestFile=PBLBL_Gold_Tepig_Coin.png" -> "PBLBL_Gold_Tepig_Coin.png".
+function missingFileOf(box) {
+  const m = box.match(/wpDestFile=([^"&]+)/i);
+  if (!m) return '';
+  try {
+    return decodeURIComponent(m[1]).replace(/ /g, '_');
+  } catch {
+    return m[1];
+  }
+}
+
 // Returns [{ generation, region, releasedIn, releaseDate, description, size,
-// imageUrl, file, name, key }] in page order. key identifies the entry on later imports:
+// imageUrl, file, name, key, oldKey }] in page order. key identifies the entry on later imports:
 // boxes that look identical (same region, product, date and picture) get #2, #3.
+// A coin with no picture is keyed by its planned file name, so its key stays the
+// same once the picture is uploaded. oldKey is set on those: the key versions
+// before 0.7.62 gave them (no file name at all), so coins imported back then can
+// be found and given their name.
 export function extractCoins(html) {
   const start = html.search(/class="[^"]*\bmw-parser-output\b/);
   const body = start >= 0 ? html.slice(start) : html;
   const coins = [];
   const seen = new Map();
+  const seenOld = new Map();
   let generation = null;
 
   const re = /<h([23])\b[^>]*>([\s\S]*?)<\/h\1>|<table\b[^>]*\bclass="roundy"[^>]*>([\s\S]*?)<\/table>/gi;
@@ -76,7 +95,7 @@ export function extractCoins(html) {
     const desc = box.match(/<b>\s*Description:?\s*<\/b>([\s\S]*?)<\/t[dh]>/i);
     const img = box.match(/<img\b[^>]*>/i);
     const imageUrl = img ? pickImageUrl(img[0]) : null;
-    const file = imageUrl ? fileOf(imageUrl) : '';
+    const file = imageUrl ? fileOf(imageUrl) : missingFileOf(box);
 
     const coin = {
       generation,
@@ -93,6 +112,12 @@ export function extractCoins(html) {
     const n = (seen.get(`${generation}|${base}`) || 0) + 1;
     seen.set(`${generation}|${base}`, n);
     coin.key = n > 1 ? `${base}#${n}` : base;
+    if (!imageUrl && file) {
+      const old = [coin.region, coin.releasedIn, coin.releaseDate, ''].join('|');
+      const k = (seenOld.get(`${generation}|${old}`) || 0) + 1;
+      seenOld.set(`${generation}|${old}`, k);
+      coin.oldKey = k > 1 ? `${old}#${k}` : old;
+    }
     coins.push(coin);
   }
   return coins;

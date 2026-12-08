@@ -112,6 +112,7 @@ export default function CoinImportPanel({ job, setJob, onProgress }) {
               <div>
                 <strong>Added {report.added} coin{report.added !== 1 ? 's' : ''}</strong>
                 {report.alreadyHad > 0 && <span style={{ color: 'var(--text-secondary)' }}> ({report.alreadyHad} were already here)</span>}
+                {report.renamed > 0 && <span style={{ color: 'var(--text-secondary)' }}> — named {report.renamed} coin{report.renamed !== 1 ? 's' : ''} that were just “Coin”</span>}
                 {report.added > 0 && (
                   <span style={{ color: 'var(--text-secondary)' }}>
                     {' — '}{report.generations.filter(g => g.added > 0).map(g => `${g.name}: ${g.added}${g.isNew ? ' (new)' : ''}`).join(', ')}

@@ -145,11 +145,13 @@ export default function CoinGeneration() {
   const pct = total > 0 ? (owned / total) * 100 : 0;
 
   // ── Filters (normal mode only) ─────────────────────────────────────────────
-  const q = search.trim().toLowerCase();
+  // Accents are ignored, so "pokemon" finds "Pokémon Day".
+  const fold = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const q = fold(search.trim());
   const filtering = !editMode && (!!q || onlyMissing);
   const keep = c => {
     if (!filtering) return true;
-    if (q && !`${prefixOf(c.region)}${c.number} ${c.name} ${c.size || ''} ${c.released_in} ${c.release_date}`.toLowerCase().includes(q)) return false;
+    if (q && !fold(`${prefixOf(c.region)}${c.number} ${c.name} ${c.size || ''} ${c.released_in || ''} ${c.release_date || ''} ${c.description || ''}`).includes(q)) return false;
     if (onlyMissing && !c.varieties.some(v => !v.owned)) return false;
     return true;
   };
@@ -205,7 +207,7 @@ export default function CoinGeneration() {
           <button className={`btn btn-sm ${onlyMissing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setOnlyMissing(o => !o)}>
             Coins I still need
           </button>
-          <input className="input" placeholder="Search number, coin, size, product or date…" value={search} onChange={e => setSearch(e.target.value)} style={{ width: 300 }} />
+          <input className="input" placeholder="Search number, coin, size, product, date or description…" value={search} onChange={e => setSearch(e.target.value)} style={{ width: 340 }} />
           {filtering && (
             <button className="btn btn-sm btn-ghost" onClick={() => { setSearch(''); setOnlyMissing(false); }}>Clear</button>
           )}

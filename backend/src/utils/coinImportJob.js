@@ -70,6 +70,7 @@ async function runImport(pageUrl, job) {
   // 2. Add the generations and coins we don't have, all or nothing.
   const generations = [];               // [{ id, name, added, isNew }] in page order
   let alreadyHad = 0;
+  let renamed = 0;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -88,6 +89,18 @@ async function runImport(pageUrl, job) {
     }
     for (const e of entries) {
       const generation = byName.get(e.generation);
+      // A coin imported before 0.7.62 without a picture was keyed (and named
+      // "Coin") without its file name: move it to the new key, and give it its
+      // name unless it was renamed by hand. Ticks and varieties stay as they are.
+      if (e.oldKey) {
+        const moved = await client.query(`
+          UPDATE coins SET source_key = $3, name = CASE WHEN name = 'Coin' THEN $4 ELSE name END
+          WHERE generation_id = $1 AND source_key = $2
+            AND NOT EXISTS (SELECT 1 FROM coins WHERE generation_id = $1 AND source_key = $3)
+          RETURNING id
+        `, [generation.id, e.oldKey, e.key, e.name]);
+        if (moved.rows.length > 0) renamed++;
+      }
       const { rows } = await client.query(`
         INSERT INTO coins (generation_id, region, number, name, released_in, release_date, description, size, source_key)
         SELECT $1, $2, COALESCE(MAX(number), 0) + 1, $3, $4, $5, $6, $7, $8
@@ -128,6 +141,7 @@ async function runImport(pageUrl, job) {
     pageCoins: entries.length,
     added: generations.reduce((n, g) => n + g.added, 0),
     alreadyHad,
+    renamed,
     generations: generations.map(g => ({ name: g.name, added: g.added, isNew: g.isNew })),
     noPicture,
     failed,
